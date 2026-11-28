@@ -129,8 +129,11 @@ Not tracked:
 - **The Immich Postgres image** is disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change it only when the Immich release notes say so.
 - **k3s and Argo CD** aren't managed by this repo yet (see [docs/](docs/)).
 
+Apps with strict upgrade paths:
+- **Nextcloud** upgrades only one major version at a time. Its image is pinned in `manifests/nextcloud/values.yaml` instead of following the chart, and Renovate proposes each major separately. Merge them in order, and wait until each one has finished its upgrade before the next.
+
 Reviewing a Renovate PR:
-1. Read the release notes linked in the PR, especially for minor and major versions.
+1. Read the release notes linked in the PR, especially for minor and major versions. A chart update can also bring a new app version: check the chart's `appVersion` unless the image is pinned.
 2. Merge it.
 3. Check that the app syncs and stays Healthy in Argo CD.
 
