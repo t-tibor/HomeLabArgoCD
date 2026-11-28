@@ -162,7 +162,7 @@ Reviewing a Renovate PR:
 
 - **A folder in `manifests/` doesn't mean the app is deployed.** Only files in `apps/` are deployed. `manifests/openclaw/` is a leftover from an app that was removed.
 - **Namespaces** are usually created by `CreateNamespace=true`, but some apps also ship an explicit `Namespace` manifest (e.g. `manifests/smart-home/ns.yaml`). Both work.
-- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs `--read-only --disable-destructive` with a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools.
+- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools.
 
 ## Using the MCP servers
 

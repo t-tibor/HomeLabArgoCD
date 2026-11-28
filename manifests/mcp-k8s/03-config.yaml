@@ -1,0 +1,23 @@
+# kubernetes-mcp-server reads its settings from a TOML file since v0.1
+# (the CLI flags like --port or --read-only were removed).
+# Reference: https://github.com/containers/kubernetes-mcp-server/blob/main/docs/configuration.md
+# The server rejects unknown keys, so a typo here makes the pod fail to start.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubernetes-mcp-server-config
+  namespace: mcp-k8s
+data:
+  config.toml: |
+    # Streamable HTTP at /mcp (the old /sse endpoint no longer exists)
+    port = "8080"
+    # Only register read-only tools
+    read_only = true
+    # Extra safety net if read_only is ever removed
+    disable_destructive = true
+    # Skip the helm/kiali/... toolsets
+    toolsets = ["core"]
+    # No change notifications; fine for a Deployment behind a Service
+    stateless = true
+    # Only the cluster the pod runs in (replaces --disable-multi-cluster)
+    cluster_provider_strategy = "in-cluster"
