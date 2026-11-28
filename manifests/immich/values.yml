@@ -61,11 +61,9 @@ valkey:
   persistence:
     data:
       enabled: true
-      size: 1Gi
-      # Optional: Set this to persistentVolumeClaim to keep job queues persistent
-      type: emptyDir 
-      accessMode: ReadWriteOnce
-      storageClass: "-"
+      # Job queues are not persisted. To keep them, switch to
+      # type: persistentVolumeClaim and add size/accessMode/storageClass.
+      type: emptyDir
 
 machine-learning:
   enabled: false
