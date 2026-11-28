@@ -72,7 +72,7 @@
     },
     {
       // The Immich server image and chart are upgraded together.
-      matchDepNames: ["immich", "ghcr.io/immich-app/immich-server"],
+      matchDepNames: ["ghcr.io/immich-app/immich-charts/immich", "ghcr.io/immich-app/immich-server"],
       groupName: "immich",
     },
   ],
