@@ -1,0 +1,27 @@
+# system-upgrade-controller: upgrades k3s on the nodes when a Plan in
+# manifests/system-upgrade-controller/ asks for a new version.
+#
+# Privileged on purpose (an exception to "keep cluster-facing tooling locked
+# down" in CLAUDE.md): it needs cluster-wide rights on nodes and Jobs, and its
+# upgrade Jobs mount the host root to replace the k3s binary. The controller
+# Deployment itself runs non-root with all capabilities dropped.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: system-upgrade-controller
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/t-tibor/HomeLabArgoCD.git
+    targetRevision: main
+    path: manifests/system-upgrade-controller
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: system-upgrade
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

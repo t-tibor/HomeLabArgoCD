@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Rancher's system-upgrade-controller (SUC), used to upgrade k3s on both nodes
+# through Plans (see docs/k3s-upgrade.md).
+#
+# The release assets are used instead of manifests/ in the source tree: at the
+# release tag, the source tree still references an old controller image.
+# Both URLs are pinned to the same release tag; Renovate bumps them together
+# (custom regex manager in .github/renovate.json5).
+resources:
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml
+  - networkpolicy.yaml

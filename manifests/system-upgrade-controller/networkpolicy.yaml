@@ -1,0 +1,14 @@
+# The controller serves nothing, so nothing may connect to it. Egress (to the
+# Kubernetes API) stays open. The upgrade Jobs use the host network, which
+# NetworkPolicies don't cover.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: system-upgrade-controller-deny-ingress
+  namespace: system-upgrade
+spec:
+  podSelector:
+    matchLabels:
+      upgrade.cattle.io/controller: system-upgrade-controller
+  policyTypes:
+    - Ingress
