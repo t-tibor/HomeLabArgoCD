@@ -22,8 +22,18 @@ server:
       tls: []
   controllers:
     main:
+      # Stop the old server before starting the new one. With the chart's
+      # default RollingUpdate, two Immich versions run against the same
+      # database while the new one migrates it.
+      strategy: Recreate
       containers:
         main:
+          probes:
+            startup:
+              spec:
+                # Database migrations run before the server answers /api/server/ping.
+                # Allow 15 min (90 x 10s) instead of the chart's 5 min before restarting it.
+                failureThreshold: 90
           image:
             # renovate: datasource=docker depName=ghcr.io/immich-app/immich-server
             tag: v3.4.2
