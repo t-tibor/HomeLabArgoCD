@@ -140,6 +140,12 @@
       ],
     },
     {
+      // Untagged on purpose: system-upgrade-controller adds the tag from the
+      // Plan's `version`, which the k3s-io/k3s rule above tracks.
+      matchDepNames: ["rancher/k3s-upgrade"],
+      enabled: false,
+    },
+    {
       // The sqlite3 image runs in the k3s-server Plan with the host root
       // mounted, so pin it to a digest as well as a tag.
       matchDepNames: ["docker.io/keinos/sqlite3"],
