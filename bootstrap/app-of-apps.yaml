@@ -1,0 +1,24 @@
+# Root Argo CD Application: creates one child Application per file in apps/.
+#
+# Not synced by Argo CD itself: it lives outside apps/ on purpose, so it
+# can't manage (or delete) itself. Apply it by hand, once when bootstrapping
+# and again after changing this file:
+#
+#   kubectl apply -f bootstrap/app-of-apps.yaml
+#
+# No automated sync: after adding or removing a file in apps/, sync it by hand
+# in Argo CD (with Prune enabled when removing). See README → Making changes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-of-apps
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/t-tibor/HomeLabArgoCD.git
+    targetRevision: HEAD
+    path: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd

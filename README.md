@@ -25,7 +25,7 @@ kubectl label node raspberrypi4b hw=zigbee-bridge
 ## How it works
 
 ```
-app-of-apps  (Application, created once by hand, syncs the apps/ folder)
+app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folder)
    │
    ├── apps/argocd.yml        ──► Argo CD itself: upstream install.yaml from manifests/argocd/
    ├── apps/immich.yml        ──► Helm chart + values from manifests/immich/
@@ -33,11 +33,12 @@ app-of-apps  (Application, created once by hand, syncs the apps/ folder)
    └── ...
 ```
 
-- **`app-of-apps`** is the root Argo CD `Application`. It points at the `apps/` folder of this repo and creates one child `Application` per file. It is not stored in this repo (see [Bootstrapping](#bootstrapping-a-new-cluster)) and it has **no automated sync**: after adding or removing a file in `apps/`, sync it by hand in Argo CD.
+- **`app-of-apps`** is the root Argo CD `Application`. It points at the `apps/` folder of this repo and creates one child `Application` per file. It is defined in [bootstrap/app-of-apps.yaml](bootstrap/app-of-apps.yaml), outside `apps/` so it doesn't manage itself, and applied by hand with `kubectl apply -f` (see [Bootstrapping](#bootstrapping-a-new-cluster)); after changing that file, apply it again. It has **no automated sync**: after adding or removing a file in `apps/`, sync it by hand in Argo CD.
 - **`apps/`** holds one Argo CD `Application` per deployed app, all in the `argocd` namespace. Each one points at either:
   - **a Helm chart** from an upstream chart repo, with values taken from this repo through a second `sources` entry (`ref: values`, `$values/manifests/<app>/...`). Examples: [apps/nextcloud.yml](apps/nextcloud.yml), [apps/immich.yml](apps/immich.yml), [apps/Zigbee2Mqtt.yml](apps/Zigbee2Mqtt.yml).
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
+- **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
@@ -80,7 +81,7 @@ Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
 These were installed by hand and are not reconciled by Argo CD:
 
 - **k3s built-ins**: Traefik (ingress), CoreDNS, metrics-server.
-- **The `app-of-apps` root Application and the repo credential secret** in `argocd` (see [Bootstrapping](#bootstrapping-a-new-cluster)). Argo CD's own installation is managed here.
+- **The repo credential secret** in `argocd`. `app-of-apps` is in [bootstrap/](bootstrap/) but applied by hand, not synced (see [Bootstrapping](#bootstrapping-a-new-cluster)). Argo CD's own installation is managed here.
 - **Monitoring**: `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana) in `monitoring`.
 - **Headlamp** (cluster UI) in `kube-system`; its admin token secret is [manifests/headlamp/](manifests/headlamp/), applied manually.
 - **kubernetes-agent** in `k3s-agent`, an AI agent that uses `mcp-k8s`.
@@ -146,23 +147,10 @@ Reviewing a Renovate PR:
 1. Install k3s on `pi5` with `/etc/rancher/k3s/config.yaml` containing `disable: [local-storage]`, mount the SSD at `/data`, then join the Pi 4 as an agent. Apply the node labels from [The cluster](#the-cluster).
 2. Install Argo CD from this repo as described in [Argo CD setup → Bootstrap](#bootstrap-new-cluster-only).
 3. Create the secrets and static PersistentVolumes the apps need (see [Secrets](#secrets) and [Storage](#storage)).
-4. Create the root Application and sync it:
+4. Create the root Application from this repo, then sync it in Argo CD:
 
-   ```yaml
-   apiVersion: argoproj.io/v1alpha1
-   kind: Application
-   metadata:
-     name: app-of-apps
-     namespace: argocd
-   spec:
-     project: default
-     source:
-       repoURL: https://github.com/t-tibor/HomeLabArgoCD.git
-       targetRevision: HEAD
-       path: apps
-     destination:
-       server: https://kubernetes.default.svc
-       namespace: argocd
+   ```bash
+   kubectl apply -f bootstrap/app-of-apps.yaml
    ```
 
 ## Things to know
@@ -211,7 +199,7 @@ kubectl kustomize manifests/argocd | kubectl apply -n argocd --server-side --for
 kubectl -n argocd rollout status deploy/argocd-server
 ```
 
-Then create the repo credential secret and `app-of-apps` (see [Bootstrapping](#bootstrapping-a-new-cluster)). Once `app-of-apps` is synced, the `argocd` Application takes over the installation.
+Then create the repo credential secret and apply `bootstrap/app-of-apps.yaml` (see [Bootstrapping](#bootstrapping-a-new-cluster)). Once `app-of-apps` is synced, the `argocd` Application takes over the installation.
 
 **Optional: self-signed certificate for Traefik**
 
