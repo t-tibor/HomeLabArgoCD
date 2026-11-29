@@ -12,3 +12,5 @@ resources:
   - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml
   - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml
   - networkpolicy.yaml
+  # k3s upgrade Plans; the k3s version is pinned there.
+  - plans.yaml

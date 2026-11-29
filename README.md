@@ -120,6 +120,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 | Container images | `image:` in `manifests/**` | built-in `kubernetes` manager |
 | Immich server image | `manifests/immich/values.yml` | `# renovate:` comment above the tag; grouped with the Immich chart in one PR |
 | local-path-provisioner | release tag in `manifests/local-path-provisioner/kustomization.yaml` | custom regex manager (GitHub releases) |
+| k3s | `version:` in both Plans in `manifests/system-upgrade-controller/plans.yaml` | custom regex manager (GitHub releases, `+k3sN` versioning); both Plans in one PR, one PR per minor version. Merging upgrades both nodes, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md) |
 | system-upgrade-controller | release tag in both URLs in `manifests/system-upgrade-controller/kustomization.yaml` | custom regex manager (GitHub releases), one PR for both |
 | Argo CD | release tag in `manifests/argocd/kustomization.yaml` | custom regex manager (GitHub releases); merging the PR makes Argo CD upgrade itself, see [docs/argocd-upgrade.md](docs/argocd-upgrade.md) |
 | Own images without version tags | `image: <name>:<tag>@sha256:<digest>` | the tag stays, Renovate updates the digest when the tag points to a new build (used for `homedashboard-web:arm64`) |
@@ -133,11 +134,12 @@ tag: v1.2.3
 Never use floating tags like `latest`; Renovate can't track them, and Git no longer says what's running. Pin to a version, or to tag plus digest.
 
 Not tracked:
+- **`rancher/k3s-upgrade`** in the Plans has no tag on purpose: system-upgrade-controller adds the Plan's `version` as the tag.
 - **The Immich Postgres image** is disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change it only when the Immich release notes say so.
-- **k3s** isn't managed by this repo yet (see [docs/k3s-upgrade.md](docs/k3s-upgrade.md)).
 
 Apps with strict upgrade paths:
 - **Nextcloud** upgrades only one major version at a time. Its image is pinned in `manifests/nextcloud/values.yaml` instead of following the chart, and Renovate proposes each major separately. Merge them in order, and wait until each one has finished its upgrade before the next.
+- **k3s** upgrades one minor version at a time, server before agent. Renovate proposes each minor separately; merge them in order, each one after both nodes finished the previous upgrade. See [docs/k3s-upgrade.md](docs/k3s-upgrade.md).
 
 Reviewing a Renovate PR:
 1. Read the release notes linked in the PR, especially for minor and major versions. A chart update can also bring a new app version: check the chart's `appVersion` unless the image is pinned.
@@ -220,5 +222,5 @@ kubectl create secret tls argocd-tls \
 
 Longer how-tos and background notes that don't fit in this README go into the [docs/](docs/) folder, one Markdown file per topic, linked from here:
 
-- [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes, one minor version at a time.
+- [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes through system-upgrade-controller Plans (a Renovate PR), one minor version at a time, with the manual procedure and rollback as fallback.
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.

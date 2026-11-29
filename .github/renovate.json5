@@ -75,6 +75,20 @@
       datasourceTemplate: "github-releases",
       depNameTemplate: "rancher/system-upgrade-controller",
     },
+    {
+      // k3s version in the system-upgrade-controller Plans (server and agent).
+      customType: "regex",
+      description: "k3s version in the upgrade Plans",
+      managerFilePatterns: ["/^manifests/system-upgrade-controller/plans\\.yaml$/"],
+      matchStrings: [
+        "\\n  version: (?<currentValue>v\\d+\\.\\d+\\.\\d+\\+k3s\\d+)",
+      ],
+      datasourceTemplate: "github-releases",
+      depNameTemplate: "k3s-io/k3s",
+      // v1.37.2+k3s1: the +k3sN suffix is a build number. Release candidates
+      // (v1.37.3-rc1+k3s1) don't match and are ignored.
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$",
+    },
   ],
 
   packageRules: [
@@ -113,6 +127,23 @@
       prBodyNotes: [
         "⚠️ Argo CD upgrades itself when this is merged. Before merging, read the upgrade notes for **every** minor version in between (https://argo-cd.readthedocs.io/en/stable/operator-manual/upgrading/overview/) and follow docs/argocd-upgrade.md.",
       ],
+    },
+    {
+      // k3s: both Plans always carry the same version (one PR), and a cluster
+      // that lags behind gets one PR per minor version, because Kubernetes
+      // minors must not be skipped.
+      matchDepNames: ["k3s-io/k3s"],
+      groupName: "k3s",
+      separateMultipleMinor: true,
+      prBodyNotes: [
+        "⚠️ Merging this upgrades k3s on both nodes (pi5 first, then the Pi 4). Follow docs/k3s-upgrade.md: read the k3s release notes and do the pre-flight checks first, including the k3s database backup on pi5. Merge one minor version at a time.",
+      ],
+    },
+    {
+      // Untagged on purpose: system-upgrade-controller adds the tag from the
+      // Plan's `version`, which the k3s-io/k3s rule above tracks.
+      matchDepNames: ["rancher/k3s-upgrade"],
+      enabled: false,
     },
   ],
 }
