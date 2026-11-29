@@ -71,6 +71,12 @@
       enabled: false,
     },
     {
+      // Nextcloud can only upgrade one major version at a time, so propose
+      // each major separately and merge them in order.
+      matchDepNames: ["docker.io/library/nextcloud"],
+      separateMultipleMajor: true,
+    },
+    {
       // The Immich server image and chart are upgraded together.
       matchDepNames: ["ghcr.io/immich-app/immich-charts/immich", "ghcr.io/immich-app/immich-server"],
       groupName: "immich",
