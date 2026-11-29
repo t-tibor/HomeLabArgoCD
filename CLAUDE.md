@@ -21,6 +21,7 @@ Rules for working in this repo. For what the repo is, how it is laid out, which 
 
 - Automerge stays **off**: every Renovate PR is reviewed and merged by hand. Don't enable `automerge` in `.github/renovate.json5` unless the user explicitly asks for it (they may later allow it for some update types).
 - Review a Renovate PR like any other: read the linked release notes, especially for minor and major versions, before recommending a merge.
+- A PR title doesn't tell the whole story: a chart update can also bring a new app version (via the chart's `appVersion`), and a minor image tag can still break the configuration. Before recommending a merge, check which app version will actually run and read that app's release notes too. Pin the image when the app has a strict upgrade path (e.g. Nextcloud: one major at a time).
 
 ## Changes
 
