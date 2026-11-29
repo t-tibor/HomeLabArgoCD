@@ -67,7 +67,7 @@ Then revert the Renovate PR on `main` (a `revert:` PR), or the `argocd` app's se
 
 ## Version notes
 
-- **v3.6.3 (2026-11-29):** Argo CD adopted its own installation (`apps/argocd.yml`). The adoption changed nothing in the cluster: the manifest in Git matched the live install.
+- **v3.6.3 (2026-11-29):** Argo CD adopted its own installation (`apps/argocd.yml`). Before adopting, a server-side dry run of `manifests/argocd/` under Argo CD's field manager (`argocd-controller`) showed no changes: same generations, same ConfigMap keys, and `argocd-secret` kept its data. The sync only adds Argo CD's tracking annotation to each object, which doesn't restart any pod.
 - **3.1.9 → 3.6.2 (2026-11-28), manual:**
   - The upgrade was done in one jump.
   - The only change needed beforehand was moving `--insecure`, which had been added to `argocd-server`'s args with `kubectl edit`, into `argocd-cmd-params-cm` as `server.insecure: "true"`. The upgrade did reset the args.
