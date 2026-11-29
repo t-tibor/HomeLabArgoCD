@@ -1,0 +1,89 @@
+# k3s upgrade Plans for system-upgrade-controller. See docs/k3s-upgrade.md.
+#
+# Both Plans pin the same `version:` (no `channel:`), so k3s only changes when
+# a reviewed PR changes it. Renovate proposes those PRs: both Plans in one PR,
+# and one PR per minor version if the cluster lags behind, because Kubernetes
+# minors must not be skipped and SUC doesn't prevent that.
+#
+# Merging a version equal to the running one is a no-op: each node is
+# cordoned, the upgrade Job finds the binary unchanged and exits, and the node
+# is uncordoned again. The server's backup step still runs.
+#
+# No drain: the apps are pinned to their node (SSD data on pi5, Zigbee
+# adapter on the Pi 4) and keep running while k3s restarts.
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-server
+  namespace: system-upgrade
+  annotations:
+    # The Plan CRD comes from the same app; on a new cluster it doesn't exist
+    # yet when Argo CD validates the first sync.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  concurrency: 1
+  cordon: true
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: In
+        values:
+          - "true"
+  serviceAccountName: system-upgrade
+  # Runs on pi5 before the upgrade: an online backup of k3s's SQLite database
+  # (kine) to the SSD. If it fails, the upgrade doesn't start. Keeps the last 5.
+  # Needs /data/backups/k3s on pi5 (root-owned); see docs/k3s-upgrade.md.
+  # The host root is mounted at /host (SUC does that for every prepare
+  # container); the container runs as root but with no capabilities.
+  prepare:
+    image: docker.io/keinos/sqlite3:3.54.1
+    command: ["/bin/sh", "-c"]
+    args:
+      - |
+        set -eu
+        src=/host/var/lib/rancher/k3s/server/db/state.db
+        dir=/host/data/backups/k3s
+        [ -f "$src" ] || { echo "missing $src"; exit 1; }
+        [ -d "$dir" ] || { echo "missing $dir; create it on pi5 first"; exit 1; }
+        out="$dir/state-$(date -u +%Y%m%dT%H%M%SZ)-before-${SYSTEM_UPGRADE_PLAN_LATEST_VERSION}.db"
+        sqlite3 "$src" ".timeout 30000" ".backup '$out.tmp'"
+        check="$(sqlite3 "$out.tmp" 'PRAGMA integrity_check;')"
+        [ "$check" = "ok" ] || { echo "integrity check failed: $check"; rm -f "$out.tmp"; exit 1; }
+        mv "$out.tmp" "$out"
+        ls -1t "$dir"/state-*.db | tail -n +6 | xargs -r rm -f --
+        echo "backup written: $out"
+        ls -l "$dir"
+    securityContext:
+      runAsUser: 0
+      runAsGroup: 0
+      privileged: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+  upgrade:
+    # The tag comes from `version` (with + replaced by -).
+    image: rancher/k3s-upgrade
+  version: v1.37.2+k3s1
+---
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-agent
+  namespace: system-upgrade
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  concurrency: 1
+  cordon: true
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist
+  serviceAccountName: system-upgrade
+  # Waits until the k3s-server Plan has finished and pi5 runs the new version.
+  prepare:
+    image: rancher/k3s-upgrade
+    args: ["prepare", "k3s-server"]
+  upgrade:
+    image: rancher/k3s-upgrade
+  version: v1.37.2+k3s1
