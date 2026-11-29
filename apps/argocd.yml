@@ -1,0 +1,34 @@
+# Argo CD manages its own installation (manifests/argocd/).
+#
+# Deviates from the usual Application pattern (see README → How it works):
+# - prune: false. A mistake in manifests/argocd/ (wrong path, empty build)
+#   must not delete Argo CD's own objects. Resources that upstream drops in a
+#   new release show up as "requires pruning" and are removed by hand.
+# - ServerSideApply=true. Required: the ApplicationSet CRD is too large for
+#   client-side apply since Argo CD 3.3.
+# - No resources-finalizer. Never add one: deleting this Application must not
+#   cascade-delete Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    # Before everything else, including storage (-1).
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/t-tibor/HomeLabArgoCD.git
+    targetRevision: main
+    path: manifests/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

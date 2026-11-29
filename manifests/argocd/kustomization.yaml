@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Argo CD manages its own installation through apps/argocd.yml.
+# The upstream manifest has no namespace set; everything goes into argocd,
+# and kustomize also fixes the ServiceAccount namespaces in the
+# ClusterRoleBindings.
+namespace: argocd
+
+resources:
+  # Upstream non-HA install, pinned to a release tag. Renovate bumps the tag
+  # (custom regex manager in .github/renovate.json5). Read the upgrade notes
+  # for every minor version in between before merging: docs/argocd-upgrade.md.
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
+
+patches:
+  # Plain HTTP on argocd-server; TLS is terminated in front of it.
+  - path: argocd-cmd-params-cm.yaml

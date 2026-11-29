@@ -51,6 +51,17 @@
       datasourceTemplate: "github-releases",
       depNameTemplate: "rancher/local-path-provisioner",
     },
+    {
+      // Argo CD's own upstream install.yaml, pinned by tag in the URL.
+      customType: "regex",
+      description: "Argo CD upstream install manifest",
+      managerFilePatterns: ["/^manifests/argocd/kustomization\\.yaml$/"],
+      matchStrings: [
+        "argoproj/argo-cd/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/manifests/",
+      ],
+      datasourceTemplate: "github-releases",
+      depNameTemplate: "argoproj/argo-cd",
+    },
   ],
 
   packageRules: [
@@ -80,6 +91,15 @@
       // The Immich server image and chart are upgraded together.
       matchDepNames: ["ghcr.io/immich-app/immich-charts/immich", "ghcr.io/immich-app/immich-server"],
       groupName: "immich",
+    },
+    {
+      // Argo CD upgrades itself when this PR is merged. Minor versions can be
+      // skipped, but the upgrade notes of every minor in between must be read.
+      matchDepNames: ["argoproj/argo-cd"],
+      matchUpdateTypes: ["minor", "major"],
+      prBodyNotes: [
+        "⚠️ Argo CD upgrades itself when this is merged. Before merging, read the upgrade notes for **every** minor version in between (https://argo-cd.readthedocs.io/en/stable/operator-manual/upgrading/overview/) and follow docs/argocd-upgrade.md.",
+      ],
     },
   ],
 }

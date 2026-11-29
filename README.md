@@ -27,6 +27,7 @@ kubectl label node raspberrypi4b hw=zigbee-bridge
 ```
 app-of-apps  (Application, created once by hand, syncs the apps/ folder)
    │
+   ├── apps/argocd.yml        ──► Argo CD itself: upstream install.yaml from manifests/argocd/
    ├── apps/immich.yml        ──► Helm chart + values from manifests/immich/
    ├── apps/cloudflared.yml   ──► raw manifests from manifests/cloudflared/
    └── ...
@@ -38,7 +39,7 @@ app-of-apps  (Application, created once by hand, syncs the apps/ folder)
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 
-Every child `Application` follows the same pattern; keep new apps consistent with it:
+Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
 - `destination.server: https://kubernetes.default.svc` (single in-cluster target),
 - `syncPolicy.automated` with `prune: true` and `selfHeal: true`, so Git always wins over manual changes in the cluster,
@@ -51,6 +52,7 @@ The `argocd.argoproj.io/sync-wave` annotation controls the order in which `app-o
 
 | Wave | Apps | Why |
 |---|---|---|
+| `-2` | `argocd` | Argo CD itself, before anything it deploys |
 | `-1` | `local-path-provisioner` | storage must exist before anything that needs a volume |
 | `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus` | |
 | `1` | `zigbee2mqtt`, `immich`, `nextcloud` | need storage |
@@ -61,6 +63,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 
 | App | Namespace | Source | What it is |
 |---|---|---|---|
+| `argocd` | `argocd` | Kustomize over the upstream `install.yaml` (pinned tag) | Argo CD itself (non-HA), see [Argo CD manages itself](#argo-cd-manages-itself) |
 | `local-path-provisioner` | `local-path-storage` | Kustomize over the upstream manifest (pinned tag) | Dynamic volumes for the default `local-path` StorageClass |
 | `cloudflared` | `cloudflared` | raw manifests | Cloudflare Tunnel for reaching services from outside |
 | `smart-home` | `smart-home` | raw manifests | Home Assistant, Mosquitto (MQTT), MQTTX web client, light dashboard |
@@ -77,7 +80,7 @@ Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
 These were installed by hand and are not reconciled by Argo CD:
 
 - **k3s built-ins**: Traefik (ingress), CoreDNS, metrics-server.
-- **Argo CD** itself, in `argocd` (see [Bootstrapping](#bootstrapping-a-new-cluster)).
+- **The `app-of-apps` root Application and the repo credential secret** in `argocd` (see [Bootstrapping](#bootstrapping-a-new-cluster)). Argo CD's own installation is managed here.
 - **Monitoring**: `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana) in `monitoring`.
 - **Headlamp** (cluster UI) in `kube-system`; its admin token secret is [manifests/headlamp/](manifests/headlamp/), applied manually.
 - **kubernetes-agent** in `k3s-agent`, an AI agent that uses `mcp-k8s`.
@@ -115,6 +118,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 | Container images | `image:` in `manifests/**` | built-in `kubernetes` manager |
 | Immich server image | `manifests/immich/values.yml` | `# renovate:` comment above the tag; grouped with the Immich chart in one PR |
 | local-path-provisioner | release tag in `manifests/local-path-provisioner/kustomization.yaml` | custom regex manager (GitHub releases) |
+| Argo CD | release tag in `manifests/argocd/kustomization.yaml` | custom regex manager (GitHub releases); merging the PR makes Argo CD upgrade itself, see [docs/argocd-upgrade.md](docs/argocd-upgrade.md) |
 | Own images without version tags | `image: <name>:<tag>@sha256:<digest>` | the tag stays, Renovate updates the digest when the tag points to a new build (used for `homedashboard-web:arm64`) |
 
 To have Renovate track a version it can't detect on its own, put a comment on the line above it:
@@ -127,7 +131,7 @@ Never use floating tags like `latest`; Renovate can't track them, and Git no lon
 
 Not tracked:
 - **The Immich Postgres image** is disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change it only when the Immich release notes say so.
-- **k3s and Argo CD** aren't managed by this repo yet (see [docs/](docs/)).
+- **k3s** isn't managed by this repo yet (see [docs/k3s-upgrade.md](docs/k3s-upgrade.md)).
 
 Apps with strict upgrade paths:
 - **Nextcloud** upgrades only one major version at a time. Its image is pinned in `manifests/nextcloud/values.yaml` instead of following the chart, and Renovate proposes each major separately. Merge them in order, and wait until each one has finished its upgrade before the next.
@@ -140,7 +144,7 @@ Reviewing a Renovate PR:
 ## Bootstrapping a new cluster
 
 1. Install k3s on `pi5` with `/etc/rancher/k3s/config.yaml` containing `disable: [local-storage]`, mount the SSD at `/data`, then join the Pi 4 as an agent. Apply the node labels from [The cluster](#the-cluster).
-2. Install Argo CD in the `argocd` namespace and set it up as described in [Argo CD setup](#argo-cd-setup).
+2. Install Argo CD from this repo as described in [Argo CD setup → Bootstrap](#bootstrap-new-cluster-only).
 3. Create the secrets and static PersistentVolumes the apps need (see [Secrets](#secrets) and [Storage](#storage)).
 4. Create the root Application and sync it:
 
@@ -185,22 +189,29 @@ Reviewing a Renovate PR:
 
 ## Argo CD setup
 
-One-off steps after installing Argo CD. They are not managed by GitOps.
+### Argo CD manages itself
 
-**Install** the upstream non-HA manifest with server-side apply. That's required because Argo CD's CRDs are too large for plain `kubectl apply`. Upgrades use the same command; see [docs/argocd-upgrade.md](docs/argocd-upgrade.md).
+[apps/argocd.yml](apps/argocd.yml) syncs [manifests/argocd/](manifests/argocd/): the upstream non-HA `install.yaml`, pinned to a release tag, plus a patch that sets `server.insecure: "true"` in `argocd-cmd-params-cm` (plain HTTP; TLS is terminated in front of it). Upgrades are Renovate PRs that bump the tag; see [docs/argocd-upgrade.md](docs/argocd-upgrade.md).
+
+This Application deviates from the usual pattern on purpose:
+
+- **`prune: false`**, so a mistake in `manifests/argocd/` can't delete Argo CD's own objects. When an upgrade drops a resource upstream, Argo CD marks it as *requires pruning*; delete it by hand.
+- **`ServerSideApply=true`**, because the ApplicationSet CRD is too large for client-side apply.
+- **No `resources-finalizer`.** Never add one: deleting the Application would then delete Argo CD.
+
+Argo CD settings (`argocd-cm`, `argocd-cmd-params-cm`, `argocd-rbac-cm`) are changed by adding a patch in `manifests/argocd/`, not with `kubectl edit`; self-heal reverts manual edits to anything Git defines. Not in Git, and left alone by the sync: the data in `argocd-secret` (admin password, server key, generated by Argo CD), `argocd-initial-admin-secret`, `argocd-redis` and the repo credential secret.
+
+### Bootstrap (new cluster only)
+
+Install from a clone of this repo, so the first install is exactly what the `argocd` Application will sync later. Server-side apply is required because Argo CD's CRDs are too large for plain `kubectl apply`:
 
 ```bash
 kubectl create namespace argocd
-kubectl apply -n argocd --server-side --force-conflicts \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.2/manifests/install.yaml
+kubectl kustomize manifests/argocd | kubectl apply -n argocd --server-side --force-conflicts -f -
+kubectl -n argocd rollout status deploy/argocd-server
 ```
 
-**Run the Argo CD server in insecure mode** (plain HTTP; TLS is terminated in front of it). Set it in `argocd-cmd-params-cm`, not in the Deployment's args, which every upgrade overwrites:
-
-```bash
-kubectl -n argocd patch configmap argocd-cmd-params-cm --type merge -p '{"data":{"server.insecure":"true"}}'
-kubectl -n argocd rollout restart deployment argocd-server
-```
+Then create the repo credential secret and `app-of-apps` (see [Bootstrapping](#bootstrapping-a-new-cluster)). Once `app-of-apps` is synced, the `argocd` Application takes over the installation.
 
 **Optional: self-signed certificate for Traefik**
 
@@ -220,4 +231,4 @@ kubectl create secret tls argocd-tls \
 Longer how-tos and background notes that don't fit in this README go into the [docs/](docs/) folder, one Markdown file per topic, linked from here:
 
 - [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes, one minor version at a time.
-- [docs/argocd-upgrade.md](docs/argocd-upgrade.md): upgrading Argo CD itself.
+- [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
