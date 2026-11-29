@@ -136,7 +136,7 @@
       groupName: "k3s",
       separateMultipleMinor: true,
       prBodyNotes: [
-        "⚠️ Merging this upgrades k3s on both nodes (pi5 first, then the Pi 4). Follow docs/k3s-upgrade.md: read the k3s release notes and do the pre-flight checks first. Merge one minor version at a time.",
+        "⚠️ Merging this upgrades k3s on both nodes (pi5 first, then the Pi 4). Follow docs/k3s-upgrade.md: read the k3s release notes and do the pre-flight checks first, including the k3s database backup on pi5. Merge one minor version at a time.",
       ],
     },
     {
@@ -144,12 +144,6 @@
       // Plan's `version`, which the k3s-io/k3s rule above tracks.
       matchDepNames: ["rancher/k3s-upgrade"],
       enabled: false,
-    },
-    {
-      // The sqlite3 image runs in the k3s-server Plan with the host root
-      // mounted, so pin it to a digest as well as a tag.
-      matchDepNames: ["docker.io/keinos/sqlite3"],
-      pinDigests: true,
     },
   ],
 }

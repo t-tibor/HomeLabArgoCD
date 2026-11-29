@@ -7,7 +7,7 @@
 #
 # Merging a version equal to the running one is a no-op: each node is
 # cordoned, the upgrade Job finds the binary unchanged and exits, and the node
-# is uncordoned again. The server's backup step still runs.
+# is uncordoned again.
 #
 # No drain: the apps are pinned to their node (SSD data on pi5, Zigbee
 # adapter on the Pi 4) and keep running while k3s restarts.
@@ -30,36 +30,6 @@ spec:
         values:
           - "true"
   serviceAccountName: system-upgrade
-  # Runs on pi5 before the upgrade: an online backup of k3s's SQLite database
-  # (kine) to the SSD. If it fails, the upgrade doesn't start. Keeps the last 5.
-  # Needs /data/backups/k3s on pi5 (root-owned); see docs/k3s-upgrade.md.
-  # The host root is mounted at /host (SUC does that for every prepare
-  # container); the container runs as root but with no capabilities.
-  prepare:
-    image: docker.io/keinos/sqlite3:3.54.1
-    command: ["/bin/sh", "-c"]
-    args:
-      - |
-        set -eu
-        src=/host/var/lib/rancher/k3s/server/db/state.db
-        dir=/host/data/backups/k3s
-        [ -f "$src" ] || { echo "missing $src"; exit 1; }
-        [ -d "$dir" ] || { echo "missing $dir; create it on pi5 first"; exit 1; }
-        out="$dir/state-$(date -u +%Y%m%dT%H%M%SZ)-before-${SYSTEM_UPGRADE_PLAN_LATEST_VERSION}.db"
-        sqlite3 "$src" ".timeout 30000" ".backup '$out.tmp'"
-        check="$(sqlite3 "$out.tmp" 'PRAGMA integrity_check;')"
-        [ "$check" = "ok" ] || { echo "integrity check failed: $check"; rm -f "$out.tmp"; exit 1; }
-        mv "$out.tmp" "$out"
-        ls -1t "$dir"/state-*.db | tail -n +6 | xargs -r rm -f --
-        echo "backup written: $out"
-        ls -l "$dir"
-    securityContext:
-      runAsUser: 0
-      runAsGroup: 0
-      privileged: false
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop: ["ALL"]
   upgrade:
     # The tag comes from `version` (with + replaced by -).
     image: rancher/k3s-upgrade

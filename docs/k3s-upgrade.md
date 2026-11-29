@@ -9,18 +9,19 @@ Last done on 2026-11-28 (manually), from v1.33 to **v1.37.2+k3s1**, in about 20 
 - **One minor version at a time.** Kubernetes doesn't support skipping minor versions, and SUC doesn't prevent it. Renovate opens one PR per minor version when the cluster lags behind (`separateMultipleMinor`): merge them in order, and each one only after the previous upgrade has finished on both nodes.
 - **Two Plans, same version.** `k3s-server` upgrades pi5 (control plane). `k3s-agent` upgrades the Pi 4, and its `prepare` step waits until `k3s-server` has finished and pi5 runs the new version. Renovate keeps both versions in one PR.
 - **No `channel:`.** The version is pinned, so k3s only changes through a reviewed PR.
-- **Pre-upgrade backup.** The `prepare` step of `k3s-server` takes an online SQLite backup of k3s's database (`/var/lib/rancher/k3s/server/db/state.db`) to `/data/backups/k3s/` on the SSD, checks it with `PRAGMA integrity_check` and keeps the last 5. If the backup fails, the upgrade doesn't start.
+- **The k3s database is backed up by hand before merging** (see [Before merging](#before-merging-a-k3s-renovate-pr)). The Plans don't do it: SUC mounts the whole host filesystem into every container of an upgrade Job, so automating it would mean trusting an extra image with the host. That's left for later.
 - **Cordon, but don't drain.** The apps are pinned (SSD data on pi5, Zigbee adapter on the Pi 4) and have nowhere else to go. They don't need to move anyway: when k3s restarts, running containers keep going. Each node is cordoned during its upgrade and uncordoned afterwards.
 - **What the upgrade does:** the upgrade Job (privileged, host root mounted) replaces `/usr/local/bin/k3s` with the binary from `rancher/k3s-upgrade:<version>` and restarts k3s. `/etc/rancher/k3s/config.yaml` (pi5: `disable: [local-storage]`) and the Pi 4's join settings are not touched.
-- **A version equal to the running one is a no-op**: the Job finds the same binary and exits, and the node is uncordoned again. The backup still runs.
+- **A version equal to the running one is a no-op**: the Job finds the same binary and exits, and the node is uncordoned again.
 - **No downgrades.** `k3s-upgrade` refuses to install an older version. The Plan fails and the node stays cordoned (see [If an upgrade fails](#if-an-upgrade-fails)).
 
 ## One-time setup
 
-On pi5, create the backup folder (root only, like the database itself):
+On pi5, create a backup folder on the SSD (root only: the backups contain all cluster Secrets) and install the SQLite command-line tool:
 
 ```bash
 sudo install -d -m 700 -o root -g root /data/backups/k3s
+sudo apt install sqlite3
 ```
 
 ## Before merging a k3s Renovate PR
@@ -44,7 +45,14 @@ sudo install -d -m 700 -o root -g root /data/backups/k3s
 5. **Argo CD supports the target Kubernetes version** (its "Tested versions" table, see [argocd-upgrade.md](argocd-upgrade.md)). Upgrade Argo CD first if not.
 6. **App backups.** At least the Immich Postgres, Home Assistant and Nextcloud databases.
 7. **Free disk on the Pi 4**, with `df -h /`. Every upgrade pulls new system images onto its SD card.
-8. **Nothing is broken now**: both nodes Ready and uncordoned, all apps Synced/Healthy, so you can tell afterwards what the upgrade changed.
+8. **Back up the k3s database on pi5.** k3s can't be downgraded, so this backup is the way back (see [If an upgrade fails](#if-an-upgrade-fails)). The online `.backup` gives a consistent copy while k3s keeps running; a plain `cp` of a running SQLite database may not. The server token is needed to read a restored database, so it's copied along.
+   ```bash
+   ts=$(date -u +%Y%m%dT%H%M%SZ); v=$(k3s --version | awk 'NR==1{print $3}')
+   sudo sqlite3 /var/lib/rancher/k3s/server/db/state.db ".backup '/data/backups/k3s/state-$ts-before-upgrade-from-$v.db'"
+   sudo sqlite3 "/data/backups/k3s/state-$ts-before-upgrade-from-$v.db" 'PRAGMA integrity_check;'   # must print ok
+   sudo cp /var/lib/rancher/k3s/server/token "/data/backups/k3s/token-$ts"
+   ```
+9. **Nothing is broken now**: both nodes Ready and uncordoned, all apps Synced/Healthy, so you can tell afterwards what the upgrade changed.
    ```bash
    kubectl get nodes -o wide
    kubectl get applications -n argocd
@@ -54,7 +62,7 @@ sudo install -d -m 700 -o root -g root /data/backups/k3s
 
 Merge the PR. Within about three minutes Argo CD syncs the new version into the Plans, and SUC starts:
 
-1. A Job on **pi5**: backup (`prepare`), cordon, upgrade. The API is down for 30–60 seconds while k3s restarts, then pi5 is uncordoned.
+1. A Job on **pi5**: cordon, upgrade. The API is down for 30–60 seconds while k3s restarts, then pi5 is uncordoned.
 2. A Job on **the Pi 4**: waits for pi5 (`prepare`), cordon, upgrade, uncordon.
 
 Watch it:
@@ -63,7 +71,6 @@ Watch it:
 kubectl -n system-upgrade get plans -o wide
 kubectl -n system-upgrade get jobs,pods
 kubectl get nodes -o wide -w
-kubectl -n system-upgrade logs <apply-k3s-server-... pod> -c prepare   # backup log
 ```
 
 Finished Jobs are deleted after 15 minutes.
@@ -76,7 +83,6 @@ When both Jobs have completed, usually within ten minutes:
 kubectl get nodes -o wide                            # both on the new version, Ready, not SchedulingDisabled
 kubectl get pods -A | grep -vE 'Running|Completed'   # nothing stuck
 kubectl get applications -n argocd                   # Synced / Healthy
-sudo ls -l /data/backups/k3s/                        # on pi5: a new state-...-before-<version>.db
 ```
 
 Then open Home Assistant, Zigbee2MQTT, Immich and Nextcloud.
@@ -98,16 +104,16 @@ A pod that keeps restarting, a node that stays `NotReady`, or an upgrade Job tha
 
 A failing Job is retried (up to 15 minutes per Job, then a new Job); the node stays cordoned meanwhile.
 
-- **The backup step fails** (e.g. `/data/backups/k3s` missing): nothing was upgraded or cordoned. Fix the cause; the next retry picks it up.
 - **Back out before pi5 was upgraded:** revert the Renovate PR (a `revert:` PR). The Plans then target the running version again, and the Jobs succeed as a no-op.
 - **pi5 was upgraded but is broken:** k3s can't be downgraded in place, and the reverted Plan will fail on pi5 (downgrade refused) until pi5 runs the old version again. On pi5:
   1. Revert the Renovate PR first, so SUC doesn't upgrade pi5 again after the restore.
   2. `sudo systemctl stop k3s`
-  3. Restore the backup taken before this upgrade:
+  3. Restore the backup taken before this upgrade (see [Before merging](#before-merging-a-k3s-renovate-pr), step 8):
      ```bash
-     sudo cp /data/backups/k3s/state-<timestamp>-before-<version>.db /var/lib/rancher/k3s/server/db/state.db
+     sudo cp /data/backups/k3s/state-<timestamp>-before-upgrade-from-<version>.db /var/lib/rancher/k3s/server/db/state.db
      sudo rm -f /var/lib/rancher/k3s/server/db/state.db-wal /var/lib/rancher/k3s/server/db/state.db-shm
      ```
+     The token on pi5 is unchanged by an upgrade. Only when restoring onto a reinstalled system disk, also copy `token-<timestamp>` back to `/var/lib/rancher/k3s/server/token`.
   4. Reinstall the previous version (exact version, e.g. `v1.37.2+k3s1`):
      ```bash
      curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=<previous> sh -
@@ -123,12 +129,7 @@ Run once beforehand: on the Pi 4, `sudo cat /etc/systemd/system/k3s-agent.servic
 
 Each step is one minor version. Replace `v1.XX` with the minor version of this step.
 
-**1. Back up the k3s database on pi5** (online; containers and k3s keep running):
-```bash
-sudo k3s --version   # note the running version
-sudo sqlite3 /var/lib/rancher/k3s/server/db/state.db ".backup '/data/backups/k3s/state-$(date -u +%Y%m%dT%H%M%SZ)-manual.db'"
-```
-If `sqlite3` isn't installed on pi5, stop k3s instead (`sudo systemctl stop k3s`), copy `/var/lib/rancher/k3s/server/db` with `tar`, and start it again.
+**1. Back up the k3s database on pi5**, as in [Before merging](#before-merging-a-k3s-renovate-pr), step 8. Without `sqlite3`, stop k3s instead (`sudo systemctl stop k3s`; containers keep running), copy `/var/lib/rancher/k3s/server/db` and `/var/lib/rancher/k3s/server/token` with `tar`, and start it again.
 
 **2. Upgrade pi5.** Its only setting, `disable: [local-storage]`, lives in `/etc/rancher/k3s/config.yaml`, which the install script doesn't touch.
 ```bash
@@ -152,5 +153,5 @@ sudo sh -c '. /etc/systemd/system/k3s-agent.service.env && curl -sfL https://get
 
 ## Afterwards
 
-- The backups in `/data/backups/k3s/` rotate themselves (last 5). Old system images are cleaned up by the kubelet's image garbage collection.
+- Delete old backups in `/data/backups/k3s/`; keeping the last few is enough. Old system images are cleaned up by the kubelet's image garbage collection.
 - Update the "Last done" line at the top of this file, and add version notes if something needed special handling.
