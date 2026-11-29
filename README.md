@@ -33,7 +33,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
    └── ...
 ```
 
-- **`app-of-apps`** is the root Argo CD `Application`. It points at the `apps/` folder of this repo and creates one child `Application` per file. It is defined in [bootstrap/app-of-apps.yaml](bootstrap/app-of-apps.yaml), outside `apps/` so it doesn't manage itself, and applied by hand with `kubectl apply -f` (see [Bootstrapping](#bootstrapping-a-new-cluster)); after changing that file, apply it again. It has **no automated sync**: after adding or removing a file in `apps/`, sync it by hand in Argo CD.
+- **`app-of-apps`** is the root Argo CD `Application`. It points at the `apps/` folder of this repo and creates one child `Application` per file. It is defined in [bootstrap/app-of-apps.yaml](bootstrap/app-of-apps.yaml), outside `apps/` so it doesn't manage itself, and applied by hand with `kubectl apply -f` (see [Bootstrapping](#bootstrapping-a-new-cluster)); after changing that file, apply it again. Like the child apps it syncs automatically with `prune` and `selfHeal`: adding or removing a file in `apps/` creates or deletes the child `Application` within about three minutes. An empty `apps/` folder is never auto-synced (Argo CD's `allowEmpty` is off), so a broken commit can't delete every Application at once.
 - **`apps/`** holds one Argo CD `Application` per deployed app, all in the `argocd` namespace. Each one points at either:
   - **a Helm chart** from an upstream chart repo, with values taken from this repo through a second `sources` entry (`ref: values`, `$values/manifests/<app>/...`). Examples: [apps/nextcloud.yml](apps/nextcloud.yml), [apps/immich.yml](apps/immich.yml), [apps/Zigbee2Mqtt.yml](apps/Zigbee2Mqtt.yml).
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
@@ -104,7 +104,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 
 1. Create a branch, change the YAML, open a pull request. Branch naming, PR title format and merge rules are in [CLAUDE.md](CLAUDE.md) and apply to humans too. In short: PRs are squash-merged and the PR title, in [Conventional Commits](https://www.conventionalcommits.org/) style, becomes the commit on `main`.
 2. After merging, Argo CD applies changes to existing apps within about three minutes. Some changes need a manual step:
-   - **Added or removed a file in `apps/`**: sync `app-of-apps` in Argo CD (with *Prune* enabled when removing).
+   - **Added or removed a file in `apps/`**: nothing to do; `app-of-apps` syncs on its own.
    - **Removed an app**: the child Applications have no cascade-delete finalizer, so deleting one leaves its namespace and resources behind. Delete the namespace by hand. Data on `Retain` volumes stays on disk.
    - **New secrets or static volumes**: create them before the app syncs.
 3. Check the result in the Argo CD UI or with `kubectl get applications -n argocd`.
@@ -147,7 +147,7 @@ Reviewing a Renovate PR:
 1. Install k3s on `pi5` with `/etc/rancher/k3s/config.yaml` containing `disable: [local-storage]`, mount the SSD at `/data`, then join the Pi 4 as an agent. Apply the node labels from [The cluster](#the-cluster).
 2. Install Argo CD from this repo as described in [Argo CD setup → Bootstrap](#bootstrap-new-cluster-only).
 3. Create the secrets and static PersistentVolumes the apps need (see [Secrets](#secrets) and [Storage](#storage)).
-4. Create the root Application from this repo, then sync it in Argo CD:
+4. Create the root Application from this repo. It syncs on its own and creates all the apps:
 
    ```bash
    kubectl apply -f bootstrap/app-of-apps.yaml

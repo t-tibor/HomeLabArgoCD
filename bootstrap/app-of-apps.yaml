@@ -6,8 +6,12 @@
 #
 #   kubectl apply -f bootstrap/app-of-apps.yaml
 #
-# No automated sync: after adding or removing a file in apps/, sync it by hand
-# in Argo CD (with Prune enabled when removing). See README → Making changes.
+# Automated sync with prune and self-heal, like the child apps: adding or
+# removing a file in apps/ creates or deletes the child Application within
+# about three minutes. Deleting a child Application doesn't delete its
+# resources (the children have no resources-finalizer). With an empty apps/
+# folder, Argo CD refuses to auto-sync (allowEmpty is off), so a broken
+# commit can't delete every Application at once.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -22,3 +26,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
