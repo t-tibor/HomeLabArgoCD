@@ -55,7 +55,7 @@ The `argocd.argoproj.io/sync-wave` annotation controls the order in which `app-o
 |---|---|---|
 | `-2` | `argocd` | Argo CD itself, before anything it deploys |
 | `-1` | `local-path-provisioner` | storage must exist before anything that needs a volume |
-| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus` | |
+| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller` | |
 | `1` | `zigbee2mqtt`, `immich`, `nextcloud` | need storage |
 
 Give a new app a wave if it depends on storage or on another app being ready.
@@ -73,6 +73,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 | `nextcloud` | `nextcloud` | Helm chart `nextcloud` + raw manifests | File sync and sharing |
 | `mcp-k8s` | `mcp-k8s` | raw manifests | Read-only [Kubernetes MCP server](https://github.com/containers/kubernetes-mcp-server) for AI agents |
 | `mcp-prometheus` | `mcp-prometheus` | Helm chart `prometheus-mcp-server` + raw manifests | MCP server for querying Prometheus |
+| `system-upgrade-controller` | `system-upgrade` | Kustomize over the upstream release manifests (pinned tag) | Upgrades k3s on the nodes through `Plan`s, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md). Privileged on purpose (see [Things to know](#things-to-know)) |
 
 Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
 
@@ -119,6 +120,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 | Container images | `image:` in `manifests/**` | built-in `kubernetes` manager |
 | Immich server image | `manifests/immich/values.yml` | `# renovate:` comment above the tag; grouped with the Immich chart in one PR |
 | local-path-provisioner | release tag in `manifests/local-path-provisioner/kustomization.yaml` | custom regex manager (GitHub releases) |
+| system-upgrade-controller | release tag in both URLs in `manifests/system-upgrade-controller/kustomization.yaml` | custom regex manager (GitHub releases), one PR for both |
 | Argo CD | release tag in `manifests/argocd/kustomization.yaml` | custom regex manager (GitHub releases); merging the PR makes Argo CD upgrade itself, see [docs/argocd-upgrade.md](docs/argocd-upgrade.md) |
 | Own images without version tags | `image: <name>:<tag>@sha256:<digest>` | the tag stays, Renovate updates the digest when the tag points to a new build (used for `homedashboard-web:arm64`) |
 
@@ -157,7 +159,7 @@ Reviewing a Renovate PR:
 
 - **A folder in `manifests/` doesn't mean the app is deployed.** Only files in `apps/` are deployed. `manifests/openclaw/` is a leftover from an app that was removed.
 - **Namespaces** are usually created by `CreateNamespace=true`, but some apps also ship an explicit `Namespace` manifest (e.g. `manifests/smart-home/ns.yaml`). Both work.
-- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools.
+- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools. The one deliberate exception is `system-upgrade-controller`: to replace the k3s binary it needs cluster-wide rights on nodes and Jobs, and its upgrade Jobs run privileged with the host root mounted. The controller Deployment itself runs non-root with all capabilities dropped, and a NetworkPolicy blocks all ingress to it.
 
 ## Using the MCP servers
 

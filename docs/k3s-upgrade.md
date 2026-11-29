@@ -2,6 +2,8 @@
 
 How to upgrade k3s on both nodes. Last done on 2026-11-28, from v1.33 to **v1.37.2+k3s1**, in about 20 minutes, without any app restarts.
 
+The `system-upgrade-controller` app is installed to automate this, but it has no `Plan`s yet, so it upgrades nothing. Until the Plans are added, the manual procedure below is the way to upgrade.
+
 ## How it works
 
 - **One minor version at a time.** Kubernetes doesn't support skipping minor versions, so 1.33 → 1.37 is four steps: 1.34, 1.35, 1.36, 1.37.
