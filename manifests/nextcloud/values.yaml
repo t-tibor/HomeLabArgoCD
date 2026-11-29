@@ -5,7 +5,7 @@
 image:
   registry: docker.io
   repository: library/nextcloud
-  tag: 33.0.11-apache
+  tag: 34.0.6-apache
 
 nextcloud:
   host: nextcloud.local
