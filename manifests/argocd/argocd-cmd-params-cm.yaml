@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+data:
+  # Serve the UI and API over plain HTTP; TLS is terminated in front of
+  # argocd-server. Kept here rather than in the Deployment's args, which
+  # every upgrade overwrites.
+  server.insecure: "true"
