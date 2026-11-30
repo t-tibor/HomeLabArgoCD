@@ -1,0 +1,60 @@
+# Ingress to trivy-system: only Prometheus may scrape the operator's metrics,
+# and only pods in trivy-system may reach the Trivy server: the scan Jobs and
+# the operator (which health-checks the server before it starts scans).
+# Everything else is denied. Kubelet health probes come from the node itself,
+# which k3s's network policy controller always allows.
+#
+# Egress stays open: the operator talks to the Kubernetes API, and the Trivy
+# server and scan Jobs pull the vulnerability database, the trivy-checks
+# bundle and the scanned images from registries anywhere on the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: trivy-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-to-operator-metrics
+  namespace: trivy-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-operator
+      app.kubernetes.io/instance: trivy-operator
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-namespace-to-trivy-server
+  namespace: trivy-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trivy-server
+      app.kubernetes.io/instance: trivy-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: trivy-system
+      ports:
+        - protocol: TCP
+          port: 4954

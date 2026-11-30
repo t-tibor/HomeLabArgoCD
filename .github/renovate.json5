@@ -120,6 +120,22 @@
       groupName: "immich",
     },
     {
+      // Trivy Operator: the chart pins its images by default, but here they
+      // are pinned by digest in manifests/trivy-operator/values.yaml, so the
+      // chart and both images are upgraded together in one PR.
+      matchDepNames: ["trivy-operator", "mirror.gcr.io/aquasec/trivy-operator", "mirror.gcr.io/aquasec/trivy"],
+      groupName: "trivy-operator",
+      prBodyNotes: [
+        "Check the new chart's default `image.tag`, `trivy.image.tag` and `policiesBundle.tag` and keep manifests/trivy-operator/values.yaml in line with them (see docs/security-scanning.md).",
+      ],
+    },
+    {
+      // trivy v0.69.4 was a malicious release (supply-chain compromise,
+      // March 2026). Never propose it, even if the tag reappears.
+      matchDepNames: ["mirror.gcr.io/aquasec/trivy"],
+      allowedVersions: "!/^v?0\\.69\\.4$/",
+    },
+    {
       // Argo CD upgrades itself when this PR is merged. Minor versions can be
       // skipped, but the upgrade notes of every minor in between must be read.
       matchDepNames: ["argoproj/argo-cd"],

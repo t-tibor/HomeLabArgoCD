@@ -55,7 +55,7 @@ The `argocd.argoproj.io/sync-wave` annotation controls the order in which `app-o
 |---|---|---|
 | `-2` | `argocd` | Argo CD itself, before anything it deploys |
 | `-1` | `local-path-provisioner` | storage must exist before anything that needs a volume |
-| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller` | |
+| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller`, `trivy-operator` | |
 | `1` | `zigbee2mqtt`, `immich`, `nextcloud` | need storage |
 
 Give a new app a wave if it depends on storage or on another app being ready.
@@ -74,6 +74,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 | `mcp-k8s` | `mcp-k8s` | raw manifests | Read-only [Kubernetes MCP server](https://github.com/containers/kubernetes-mcp-server) for AI agents |
 | `mcp-prometheus` | `mcp-prometheus` | Helm chart `prometheus-mcp-server` + raw manifests | MCP server for querying Prometheus |
 | `system-upgrade-controller` | `system-upgrade` | Kustomize over the upstream release manifests (pinned tag) | Upgrades k3s on the nodes through `Plan`s, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md). Privileged on purpose (see [Things to know](#things-to-know)) |
+| `trivy-operator` | `trivy-system` | Helm chart `trivy-operator` + raw manifests | Continuous security scanning (image vulnerabilities, exposed secrets, workload config, RBAC); results as Kubernetes objects and Prometheus metrics, see [docs/security-scanning.md](docs/security-scanning.md) |
 
 Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
 
@@ -118,6 +119,8 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 |---|---|---|
 | Helm chart versions | `targetRevision` in `apps/*.yml` | built-in `argocd` manager |
 | Container images | `image:` in `manifests/**` | built-in `kubernetes` manager |
+| Container images in Helm values | `image:` blocks (`registry`/`repository`/`tag`) in `manifests/*/values.y(a)ml` | built-in `helm-values` manager; a `tag@sha256:digest` keeps both up to date (used for Trivy Operator) |
+| Trivy Operator chart and images | `apps/trivy-operator.yml` and `manifests/trivy-operator/values.yaml` | grouped in one PR. trivy v0.69.4 (malicious release) is blocked. The `policiesBundle` digest is not tracked; see [docs/security-scanning.md](docs/security-scanning.md#upgrading) |
 | Immich server image | `manifests/immich/values.yml` | `# renovate:` comment above the tag; grouped with the Immich chart in one PR |
 | local-path-provisioner | release tag in `manifests/local-path-provisioner/kustomization.yaml` | custom regex manager (GitHub releases) |
 | k3s | `version:` in both Plans in `manifests/system-upgrade-controller/plans.yaml` | custom regex manager (GitHub releases, `+k3sN` versioning); both Plans in one PR, one PR per minor version. Merging upgrades both nodes, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md) |
@@ -161,7 +164,7 @@ Reviewing a Renovate PR:
 
 - **A folder in `manifests/` doesn't mean the app is deployed.** Only files in `apps/` are deployed. `manifests/openclaw/` is a leftover from an app that was removed.
 - **Namespaces** are usually created by `CreateNamespace=true`, but some apps also ship an explicit `Namespace` manifest (e.g. `manifests/smart-home/ns.yaml`). Both work.
-- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools. The one deliberate exception is `system-upgrade-controller`: to replace the k3s binary it needs cluster-wide rights on nodes and Jobs, and its upgrade Jobs run privileged with the host root mounted. The controller Deployment itself runs non-root with all capabilities dropped, and a NetworkPolicy blocks all ingress to it.
+- **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools. `trivy-operator` follows it as far as a scanner can: it needs cluster-wide read access to workloads and RBAC objects and creates scan Jobs in its own namespace, but it has no access to Secrets outside `trivy-system`, everything runs non-root with all capabilities dropped, and a NetworkPolicy limits ingress. The one deliberate exception is `system-upgrade-controller`: to replace the k3s binary it needs cluster-wide rights on nodes and Jobs, and its upgrade Jobs run privileged with the host root mounted. The controller Deployment itself runs non-root with all capabilities dropped, and a NetworkPolicy blocks all ingress to it.
 
 ## Using the MCP servers
 
@@ -224,3 +227,4 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 
 - [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes through system-upgrade-controller Plans (a Renovate PR), one minor version at a time, with the manual procedure and rollback as fallback.
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
+- [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.
