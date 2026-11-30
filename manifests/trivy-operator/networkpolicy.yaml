@@ -1,6 +1,6 @@
 # Ingress to trivy-system: only Prometheus may scrape the operator's metrics,
-# and only the scan Jobs and the operator (which health-checks the server
-# before it starts scans) may reach the Trivy server.
+# and only pods in trivy-system may reach the Trivy server: the scan Jobs and
+# the operator (which health-checks the server before it starts scans).
 # Everything else is denied. Kubelet health probes come from the node itself,
 # which k3s's network policy controller always allows.
 #
@@ -52,17 +52,9 @@ spec:
     - Ingress
   ingress:
     - from:
-        # Scan Job pods: the operator puts these labels on every scan Job's
-        # pod template (vulnerability and exposed-secret scans).
-        - podSelector:
+        - namespaceSelector:
             matchLabels:
-              app.kubernetes.io/managed-by: trivy-operator
-              vulnerabilityReport.scanner: Trivy
-        # The operator itself (GET /healthz before scheduling scans).
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: trivy-operator
-              app.kubernetes.io/instance: trivy-operator
+              kubernetes.io/metadata.name: trivy-system
       ports:
         - protocol: TCP
           port: 4954
