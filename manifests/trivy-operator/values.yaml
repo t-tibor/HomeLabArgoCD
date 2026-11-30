@@ -8,8 +8,9 @@
 # re-pushed tag can't change what runs. Renovate's helm-values manager updates
 # both. Never use trivy v0.69.4.
 
-# Operator, Trivy server and scan Jobs all run on pi5: more memory, and the
-# Trivy server's vulnerability database volume (local-path) lands on the SSD.
+# Operator and Trivy server run on pi5: more memory, and the Trivy server's
+# vulnerability database volume (local-path) lands on the SSD. Scan Jobs
+# prefer pi5 but may run on the Pi 4 (see scanJobAffinity below).
 nodeSelector:
   storage: ssd
 
@@ -83,9 +84,20 @@ serviceMonitor:
     release: prometheus-stack
 
 trivyOperator:
-  # Scan Jobs on pi5 as well.
-  scanJobNodeSelector:
-    storage: ssd
+  # Scan Jobs are stateless (they pull the image layers from the registry and
+  # talk to the Trivy server), so they can run on either node. Prefer pi5:
+  # more memory, and the layers unpacked into the Job's emptyDir go to the
+  # SSD instead of the Pi 4's SD card. The scheduler only looks at requests,
+  # so a Job goes to the Pi 4 only when pi5 can't fit its requests.
+  scanJobAffinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: storage
+                operator: In
+                values: ["ssd"]
   # Restricted securityContext for the scan Jobs. In ClientServer mode the Job
   # only pulls the image layers from the registry and sends them to the Trivy
   # server; it needs no root and no host access.
