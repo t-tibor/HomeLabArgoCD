@@ -1,0 +1,161 @@
+# Trivy Operator: continuous in-cluster security scanning.
+# Chart: aqua/trivy-operator (version pinned in apps/trivy-operator.yml).
+# Upstream defaults: https://github.com/aquasecurity/trivy-operator/blob/main/deploy/helm/values.yaml
+# What it scans and how to read the reports: docs/security-scanning.md
+#
+# Supply chain: Trivy's release process was compromised in March 2026 (trivy
+# v0.69.4 was malicious). Every image below is pinned by tag AND digest, so a
+# re-pushed tag can't change what runs. Renovate's helm-values manager updates
+# both. Never use trivy v0.69.4.
+
+# Operator, Trivy server and scan Jobs all run on pi5: more memory, and the
+# Trivy server's vulnerability database volume (local-path) lands on the SSD.
+nodeSelector:
+  storage: ssd
+
+operator:
+  # One scan Job at a time, so a scan never competes with the apps for memory.
+  scanJobsConcurrentLimit: 1
+  # Built-in Trivy server: the vulnerability database is downloaded once, kept
+  # on a volume and shared by all scan Jobs (ClientServer mode), instead of
+  # every Job downloading it again.
+  builtInTrivyServer: true
+
+  # Enabled: VulnerabilityReport, ExposedSecretReport, ConfigAuditReport,
+  # RbacAssessmentReport.
+  vulnerabilityScannerEnabled: true
+  exposedSecretScannerEnabled: true
+  configAuditScannerEnabled: true
+  rbacAssessmentScannerEnabled: true
+  # Disabled for now: the node-collector, InfraAssessmentReport and the
+  # CIS/NSA/PSS compliance reports assume a kubeadm-style layout
+  # (/etc/kubernetes, /var/lib/etcd, ...) and are noisy or wrong on k3s.
+  # kube-bench with the k3s profile is the better tool for node checks.
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: false
+  # SBOM reports are large and not needed for a first test.
+  sbomGenerationEnabled: false
+
+  # Vulnerability reports expire after a day, then the workload is scanned
+  # again (with the latest database). A new image is scanned right away.
+  scannerReportTTL: "24h"
+
+  # Don't give the operator cluster-wide read access to Secrets. It is only
+  # needed to scan images from private registries through the workloads'
+  # imagePullSecrets; every image on this cluster is public. This also drops
+  # `nodes/proxy`, used only by the (disabled) node-collector.
+  accessGlobalSecretsAndServiceAccount: false
+
+image:
+  # Tracked by Renovate (built-in helm-values manager): tag and digest.
+  registry: mirror.gcr.io
+  repository: aquasec/trivy-operator
+  tag: 0.36.1@sha256:05191a514247ae644dd5cc71306a94f44faff0a6a3fa817235911b911ecebcb9
+
+# Operator pod: restricted securityContext. The image already runs as UID 10000.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10000
+  runAsGroup: 10000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+serviceMonitor:
+  enabled: true
+  # kube-prometheus-stack only picks up ServiceMonitors with this label
+  # (serviceMonitorSelector on the Prometheus object in `monitoring`).
+  labels:
+    release: prometheus-stack
+
+trivyOperator:
+  # Scan Jobs on pi5 as well.
+  scanJobNodeSelector:
+    storage: ssd
+  # Restricted securityContext for the scan Jobs. In ClientServer mode the Job
+  # only pulls the image layers from the registry and sends them to the Trivy
+  # server; it needs no root and no host access.
+  scanJobPodTemplatePodSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  scanJobPodTemplateContainerSecurityContext:
+    privileged: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+trivy:
+  image:
+    # Tracked by Renovate (built-in helm-values manager): tag and digest.
+    registry: mirror.gcr.io
+    repository: aquasec/trivy
+    tag: 0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+  # Only report vulnerabilities that have a fixed version available: those are
+  # the ones a version bump can actually fix.
+  ignoreUnfixed: true
+  # Resources of each scan Job. Large images (Immich, Nextcloud, Home
+  # Assistant) need more than the chart default (500M).
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # Vulnerability database volume of the Trivy server (local-path on pi5).
+  storageSize: 2Gi
+  server:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      privileged: false
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+# No ClusterComplianceReport objects while compliance reports are off.
+compliance:
+  specs: []
+
+# Config audit rules (trivy-checks bundle, an OCI artifact the operator
+# downloads at runtime). The chart default is the floating major tag `1`;
+# it is pinned here to that tag's current digest. Renovate does not track it:
+# when bumping the chart, compare with the chart's default policiesBundle.tag
+# and refresh the digest (`crane digest mirror.gcr.io/aquasec/trivy-checks:1`).
+policiesBundle:
+  registry: mirror.gcr.io
+  repository: aquasec/trivy-checks
+  tag: 1@sha256:0491169789b867ae5a7353381220c1d4d97b3a0d6d9dfd84a25d06f0ba68aa93
