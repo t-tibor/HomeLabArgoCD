@@ -109,9 +109,10 @@ trivy:
     registry: mirror.gcr.io
     repository: aquasec/trivy
     tag: 0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
-  # Only report vulnerabilities that have a fixed version available: those are
-  # the ones a version bump can actually fix.
-  ignoreUnfixed: true
+  # Report unfixed vulnerabilities too (no fixed version available yet), so
+  # the reports show the full exposure. Each finding has a `fixedVersion`
+  # field; it is empty for unfixed ones.
+  ignoreUnfixed: false
   # Resources of each scan Job. Large images (Immich, Nextcloud, Home
   # Assistant) need more than the chart default (500M).
   resources:

@@ -20,8 +20,8 @@ Config and RBAC checks come from Aqua's [trivy-checks](https://github.com/aquase
 - **Trivy server** (`trivy-server` StatefulSet): downloads the vulnerability database once, keeps it on a 2 Gi `local-path` volume, and answers the scan Jobs (ClientServer mode). Without it every Job would download the database itself.
 - **Scan Jobs** run one at a time (`scanJobsConcurrentLimit: 1`), limited to 1 CPU and 1 GiB. A Job pulls the image layers straight from the registry (not from the node), so it doesn't matter where the scanned pod runs.
 - **Everything runs on `pi5`** (`storage=ssd`): the operator, the Trivy server (and so its database volume on the SSD) and the scan Jobs.
-- **Reports are refreshed daily** (`scannerReportTTL: 24h`); a changed image is scanned right away. Only vulnerabilities with a fixed version are reported (`ignoreUnfixed: true`).
-- **Locked down:** operator, server and scan Jobs run non-root, read-only root filesystem, all capabilities dropped, `RuntimeDefault` seccomp. The operator can read workloads and RBAC objects cluster-wide but has no access to Secrets outside `trivy-system` (`accessGlobalSecretsAndServiceAccount: false`; that would only be needed for images in private registries). A NetworkPolicy allows ingress only from Prometheus (operator metrics) and from `trivy-system` itself (scan Jobs → Trivy server). Egress stays open: images and the database come from registries on the internet.
+- **Reports are refreshed daily** (`scannerReportTTL: 24h`); a changed image is scanned right away. Vulnerabilities without a fix are reported too (`ignoreUnfixed: false`); their `fixedVersion` is empty.
+- **Locked down:** operator, server and scan Jobs run non-root, read-only root filesystem, all capabilities dropped, `RuntimeDefault` seccomp. The operator can read workloads and RBAC objects cluster-wide but has no access to Secrets outside `trivy-system` (`accessGlobalSecretsAndServiceAccount: false`; that would only be needed for images in private registries). A NetworkPolicy allows ingress only from Prometheus (operator metrics) and lets only the scan Jobs and the operator (which health-checks it) reach the Trivy server. Egress stays open: images and the database come from registries on the internet.
 - **Supply chain:** Trivy's release process was compromised in March 2026 and trivy **v0.69.4** was malicious. All images are pinned by `tag@sha256:digest`, Renovate is configured to never propose v0.69.4, and any GitHub Action from Aqua must be pinned by full commit SHA, never by tag.
 
 ## Reading the reports
@@ -69,7 +69,7 @@ These are known and are not surprises (yet). Ignore rules for them are a planned
 - **system-upgrade-controller**: its `Plan` Jobs are privileged with the host root mounted, and the controller has broad RBAC. Needed to upgrade k3s (see [k3s-upgrade.md](k3s-upgrade.md)).
 - **Headlamp**: its service account is bound to `cluster-admin`, which the RBAC report flags.
 - **k3s and kube-system built-ins** (Traefik, CoreDNS, metrics-server, `svclb-*`) and the hand-installed monitoring stack: not managed here, findings are informational.
-- **Vulnerabilities in upstream images**: expected for many images; act on `Critical`/`High` ones with a fix available by updating the image (usually a Renovate PR).
+- **Vulnerabilities in upstream images**: expected for many images; act on `Critical`/`High` ones with a `fixedVersion` by updating the image (usually a Renovate PR). Unfixed ones are reported too, but can only be waited out or mitigated.
 
 ## Checking it after an install or upgrade
 
