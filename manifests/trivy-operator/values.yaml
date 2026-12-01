@@ -125,6 +125,19 @@ trivy:
   # the reports show the full exposure. Each finding has a `fixedVersion`
   # field; it is empty for unfixed ones.
   ignoreUnfixed: false
+  # CVEs that can't affect this cluster, hidden from every report. Each needs
+  # a reason; see docs/security-scanning.md. Uses Trivy's YAML ignore format
+  # (selected by the .yaml file name): the chart renders `ignoreFile` with
+  # toYaml, so a plain list would end up as "- CVE-..." lines, which the
+  # plain .trivyignore format doesn't understand.
+  # Both nodes are arm64 (64-bit): remove these if a 32-bit node is ever added.
+  ignoreFileName: .trivyignore.yaml
+  ignoreFile:
+    vulnerabilities:
+      - id: CVE-2026-31789
+        statement: OpenSSL heap buffer overflow on 32-bit systems only; all nodes are arm64.
+      - id: CVE-2026-8376
+        statement: Perl regex compile heap buffer overflow on 32-bit builds only; all nodes are arm64.
   # Resources of each scan Job. Large images (Immich, Nextcloud, Home
   # Assistant) need more than the chart default (500M).
   resources:
