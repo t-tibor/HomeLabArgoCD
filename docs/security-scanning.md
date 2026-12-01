@@ -45,7 +45,7 @@ kubectl get vulnerabilityreport -n immich <name> -o yaml
 kubectl describe configauditreport -n smart-home <name>
 ```
 
-Report names are `<kind>-<workload>[-<container>]`, e.g. `replicaset-immich-server-6fc99486cb-immich-server`. Headlamp shows the reports too (under *Custom Resources*).
+Report names are `<kind>-<workload>[-<container>]`, e.g. `replicaset-immich-server-6fc99486cb-immich-server`. Headlamp shows the reports too: its Trivy plugin adds a **Trivy → Vulnerabilities** page with a cluster-wide CVE table, see [headlamp.md](headlamp.md#trivy-plugin-vulnerability-dashboard).
 
 To force a rescan of a workload, delete its report; the operator creates a new one.
 

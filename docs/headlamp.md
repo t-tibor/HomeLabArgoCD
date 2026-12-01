@@ -20,6 +20,21 @@ The token belongs to the chart's `headlamp` ServiceAccount, which the chart bind
 
 The Secret in Git holds no token: Kubernetes' token controller fills it in because of its `kubernetes.io/service-account-token` type. The token is tied to the ServiceAccount object (by UID). If the `headlamp` ServiceAccount is ever deleted and recreated (for example after deleting the Argo CD Application with cascade, or a chart change that renames it), the old token stops working and the controller empties the Secret. Argo CD then recreates it on the next sync and the controller issues a new token; read it again with the command above.
 
+## Trivy plugin (vulnerability dashboard)
+
+Headlamp loads the [Trivy Headlamp plugin](https://github.com/kubebeam/trivy-headlamp-plugin), which adds a **Trivy** entry to the sidebar with pages for the Trivy Operator's reports (see [security-scanning.md](security-scanning.md)):
+
+- **Trivy → Vulnerabilities**: a sortable, searchable table of every CVE in the cluster (severity, CVE ID, CVSS score, affected package and version, whether a fix exists, title), with tabs per resource and per image. Opening a workload's report shows each finding with its installed version and the version that fixes it.
+- Pages for the config audit, RBAC and exposed secret reports.
+
+How it is wired (in [values.yaml](../manifests/headlamp/values.yaml)):
+
+- An init container copies the plugin (one JavaScript file) from its image `ghcr.io/kubebeam/trivy-headlamp-plugin` into an `emptyDir` mounted at `/headlamp/plugins`, the chart's default plugins directory. It runs as non-root with a read-only root filesystem and no capabilities.
+- The plugin runs in the browser and reads the reports through Headlamp's API proxy with the login token, so it adds **no memory on the server** and needs no RBAC of its own.
+- The image is pinned by `tag@sha256:digest`; Renovate's helm-values manager proposes updates. Read the plugin's [release notes](https://github.com/kubebeam/trivy-headlamp-plugin/releases) and check that it still loads after a Headlamp upgrade (the sidebar shows **Trivy**). The plugin's release only says which Headlamp version it was tested with, so a Headlamp upgrade can break it without a plugin update.
+
+To remove it, delete the `initContainers`, `volumeMounts` and `volumes` keys from the values file.
+
 ## Upgrading
 
 Chart updates are Renovate PRs on `targetRevision` in `apps/headlamp.yml`. The image follows the chart's `appVersion`. Read the [Headlamp release notes](https://github.com/kubernetes-sigs/headlamp/releases) before merging.

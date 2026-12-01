@@ -3,9 +3,10 @@
 # Upstream defaults: https://github.com/kubernetes-sigs/headlamp/blob/main/charts/headlamp/values.yaml
 # Login and background: docs/headlamp.md
 #
-# The chart's defaults are used. The keys below only spell out what the
-# login token in admin-token.yaml depends on, so a change of defaults in a
-# later chart version can't rename or unbind the ServiceAccount.
+# Mostly the chart's defaults. serviceAccount and clusterRoleBinding only
+# spell out what the login token in admin-token.yaml depends on, so a change
+# of defaults in a later chart version can't rename or unbind the
+# ServiceAccount. The rest adds the Trivy plugin (vulnerability dashboard).
 
 serviceAccount:
   create: true
@@ -15,3 +16,51 @@ serviceAccount:
 clusterRoleBinding:
   create: true
   clusterRoleName: cluster-admin
+
+# Trivy plugin (kubebeam/trivy-headlamp-plugin): "Trivy" pages in the sidebar
+# with the Trivy Operator's vulnerability, config audit, RBAC and exposed
+# secret reports (docs/headlamp.md). The plugin is a single JavaScript file
+# that runs in the browser and reads the reports through Headlamp, so it adds
+# no server-side memory and needs no extra RBAC.
+# The init container copies it from its (busybox-based) image into an
+# emptyDir that Headlamp serves plugins from (config.pluginsDir, the chart
+# default /headlamp/plugins). Tracked by Renovate (helm-values manager picks
+# up `image:` strings): tag and digest.
+initContainers:
+  - name: trivy-plugin
+    image: ghcr.io/kubebeam/trivy-headlamp-plugin:v0.3.2@sha256:59851559c7df7606403f6929ba89e085fccbdc1e7aa894a6fe031709109b6062
+    command:
+      - /bin/sh
+      - -c
+      - mkdir -p /build/plugins && cp -r /plugins/* /build/plugins/
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      privileged: false
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+      seccompProfile:
+        type: RuntimeDefault
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: 100m
+        memory: 32Mi
+    volumeMounts:
+      - name: headlamp-plugins
+        mountPath: /build/plugins
+
+volumeMounts:
+  - name: headlamp-plugins
+    mountPath: /headlamp/plugins
+
+volumes:
+  - name: headlamp-plugins
+    emptyDir:
+      sizeLimit: 16Mi
