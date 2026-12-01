@@ -56,7 +56,7 @@ The `argocd.argoproj.io/sync-wave` annotation controls the order in which `app-o
 | `-2` | `argocd` | Argo CD itself, before anything it deploys |
 | `-1` | `local-path-provisioner` | storage must exist before anything that needs a volume |
 | `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller`, `trivy-operator`, `headlamp` | |
-| `1` | `zigbee2mqtt`, `immich`, `nextcloud` | need storage |
+| `1` | `zigbee2mqtt`, `immich`, `nextcloud`, `kube-prometheus-stack` | need storage |
 
 Give a new app a wave if it depends on storage or on another app being ready.
 
@@ -76,6 +76,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 | `system-upgrade-controller` | `system-upgrade` | Kustomize over the upstream release manifests (pinned tag) | Upgrades k3s on the nodes through `Plan`s, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md). Privileged on purpose (see [Things to know](#things-to-know)) |
 | `trivy-operator` | `trivy-system` | Helm chart `trivy-operator` + raw manifests | Continuous security scanning (image vulnerabilities, exposed secrets, workload config, RBAC); results as Kubernetes objects and Prometheus metrics, see [docs/security-scanning.md](docs/security-scanning.md) |
 | `headlamp` | `kube-system` | Helm chart `headlamp` + raw manifests | Web UI for the cluster, logged in with a `cluster-admin` token, see [docs/headlamp.md](docs/headlamp.md) |
+| `kube-prometheus-stack` | `monitoring` | Helm chart `kube-prometheus-stack` | Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics; Prometheus data on the SSD, see [docs/monitoring.md](docs/monitoring.md) |
 
 Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
 
@@ -85,7 +86,6 @@ These were installed by hand and are not reconciled by Argo CD:
 
 - **k3s built-ins**: Traefik (ingress), CoreDNS, metrics-server.
 - **The repo credential secret** in `argocd`. `app-of-apps` is in [bootstrap/](bootstrap/) but applied by hand, not synced (see [Bootstrapping](#bootstrapping-a-new-cluster)). Argo CD's own installation is managed here.
-- **Monitoring**: `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana) in `monitoring`.
 - **kubernetes-agent** in `k3s-agent`, an AI agent that uses `mcp-k8s`.
 - **Static PersistentVolumes** (see [Storage](#storage)).
 
@@ -93,14 +93,14 @@ These were installed by hand and are not reconciled by Argo CD:
 
 There are two kinds of volumes:
 
-1. **Dynamic volumes (`local-path`, the default StorageClass).** Created on demand by `local-path-provisioner` under `/data/local-path-storage-provisioner/` on whichever node the pod lands on. On `pi5` that is the SSD; on the Pi 4 it is the SD card. Good for small app data.
+1. **Dynamic volumes (`local-path`, the default StorageClass).** Created on demand by `local-path-provisioner` under `/data/local-path-storage-provisioner/` on whichever node the pod lands on. On `pi5` that is the SSD; on the Pi 4 it is the SD card. Good for small app data, and for data that can be rebuilt (Prometheus, Trivy database).
 2. **Static `hostPath` volumes for important data.** Pre-created PersistentVolumes under `/data/volumes/<app>/` on `pi5`, pinned with node affinity `storage=ssd`, reclaim policy `Retain`. The PVCs in this repo bind to them with `storageClassName: ""` and `volumeName`. Used by Home Assistant, Immich (library and Postgres) and Nextcloud. The PV objects themselves are **not** in this repo; create them by hand before deploying those apps on a new cluster.
 
 k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
 
 ## Secrets
 
-Real secret values never go into Git. They live in the gitignored `.local/` folder and are created in the cluster with `kubectl`. Where an app needs a secret, a template with placeholder values sits next to its manifests (e.g. `manifests/openclaw/secret_template.yaml`). For example, `cloudflared` expects a `cloudflared-tunnel-token` secret in its namespace.
+Real secret values never go into Git. They live in the gitignored `.local/` folder and are created in the cluster with `kubectl`. Where an app needs a secret, a template with placeholder values sits next to its manifests (e.g. `manifests/openclaw/secret_template.yaml`). For example, `cloudflared` expects a `cloudflared-tunnel-token` secret in its namespace, and `kube-prometheus-stack` a `grafana-admin` secret in `monitoring` (see [docs/monitoring.md](docs/monitoring.md#grafana-admin-secret)).
 
 ## Making changes
 
@@ -229,3 +229,4 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.
 - [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, and how its login token is tied to its ServiceAccount.
+- [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.

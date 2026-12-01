@@ -1,0 +1,48 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    # Prometheus gets a local-path volume.
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  sources:
+  - repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 94.3.0
+    helm:
+      # Same release name as the original hand-made Helm install, so every
+      # object keeps its name and Argo CD adopts the running stack.
+      releaseName: prometheus-stack
+      valueFiles:
+        - $values/manifests/kube-prometheus-stack/values.yaml
+  - repoURL: https://github.com/t-tibor/HomeLabArgoCD.git
+    targetRevision: main
+    path: manifests/kube-prometheus-stack
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  # The admission webhook's CA bundle is filled in by the chart's patch Job
+  # after the sync; without this the webhooks would always be OutOfSync.
+  ignoreDifferences:
+  - group: admissionregistration.k8s.io
+    kind: MutatingWebhookConfiguration
+    jqPathExpressions:
+      - .webhooks[]?.clientConfig.caBundle
+  - group: admissionregistration.k8s.io
+    kind: ValidatingWebhookConfiguration
+    jqPathExpressions:
+      - .webhooks[]?.clientConfig.caBundle
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Required: the Prometheus Operator CRDs (prometheuses is ~500 KB) are
+      # too large for client-side apply's last-applied annotation (256 KB).
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
