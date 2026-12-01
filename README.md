@@ -121,6 +121,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 | Container images | `image:` in `manifests/**` | built-in `kubernetes` manager |
 | Container images in Helm values | `image:` blocks (`registry`/`repository`/`tag`) in `manifests/*/values.y(a)ml` | built-in `helm-values` manager; a `tag@sha256:digest` keeps both up to date (used for Trivy Operator) |
 | Trivy Operator chart and images | `apps/trivy-operator.yml` and `manifests/trivy-operator/values.yaml` | grouped in one PR. trivy v0.69.4 (malicious release) is blocked. The `policiesBundle` digest is not tracked; see [docs/security-scanning.md](docs/security-scanning.md#upgrading) |
+| zigbee2mqtt init container (yq) | `secretesMigratorContainer.tag` in `manifests/zigbee2mqtt/values.yaml` | `# renovate:` comment above the tag (the `helm-values` manager only detects keys ending in `image`); overrides the chart's older default |
 | Immich server image | `manifests/immich/values.yml` | `# renovate:` comment above the tag; grouped with the Immich chart in one PR |
 | local-path-provisioner | release tag in `manifests/local-path-provisioner/kustomization.yaml` | custom regex manager (GitHub releases) |
 | k3s | `version:` in both Plans in `manifests/system-upgrade-controller/plans.yaml` | custom regex manager (GitHub releases, `+k3sN` versioning); both Plans in one PR, one PR per minor version. Merging upgrades both nodes, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md) |

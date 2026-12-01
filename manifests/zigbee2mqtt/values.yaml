@@ -25,6 +25,16 @@ statefulset:
       hostPath:
         path: /dev/serial/by-id/usb-Texas_Instruments_TI_CC2531_USB_CDC___0X00124B001CCC69D0-if00
   
+# Init container that merges the Helm-rendered config into configuration.yaml.
+# The chart's default (yq 4.45.1) is built with Go 1.23 and an old Alpine and
+# is flagged by Trivy, so a newer yq is pinned here. The key is spelled this
+# way in the chart. Renovate's helm-values manager only picks up keys ending
+# in `image`, so the tag is tracked through the `# renovate:` comment.
+secretesMigratorContainer:
+  repository: mikefarah/yq
+  # renovate: datasource=docker depName=mikefarah/yq
+  tag: 4.54.3
+
 zigbee2mqtt:
   homeassistant:
     enabled: true
