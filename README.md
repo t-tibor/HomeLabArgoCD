@@ -139,7 +139,7 @@ Never use floating tags like `latest`; Renovate can't track them, and Git no lon
 
 Not tracked:
 - **`rancher/k3s-upgrade`** in the Plans has no tag on purpose: system-upgrade-controller adds the Plan's `version` as the tag.
-- **New tags of the Immich Postgres image** are disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change the tag only when the Immich release notes say so. Digest updates are still proposed: Immich republishes the same tag with Debian security updates, and Renovate opens a PR when the digest changes.
+- **New tags of the Immich Postgres image** are disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change the tag only when the Immich release notes say so. Digest updates are still proposed: when Immich rebuilds the same tag, Renovate opens a PR. A rebuild doesn't necessarily include newer OS packages (the December 2026 rebuild didn't), so check the Trivy report after merging rather than assuming it fixes CVEs.
 
 Apps with strict upgrade paths:
 - **Nextcloud** upgrades only one major version at a time. Its image is pinned in `manifests/nextcloud/values.yaml` instead of following the chart, and Renovate proposes each major separately. Merge them in order, and wait until each one has finished its upgrade before the next.
