@@ -112,12 +112,12 @@
       enabled: false,
     },
     {
-      // Digest updates stay on: Immich republishes the same tag with Debian
-      // security fixes, and this is the only way to hear about them.
+      // Digest updates stay on: this is the only way to hear about a rebuild
+      // of the same tag. A rebuild may or may not bring newer OS packages.
       matchDepNames: ["ghcr.io/immich-app/postgres"],
       matchUpdateTypes: ["digest"],
       prBodyNotes: [
-        "Same tag, rebuilt upstream (usually OS security updates). Postgres and VectorChord versions don't change. Merging restarts the Immich database once.",
+        "Same tag, rebuilt upstream. Postgres and VectorChord versions don't change; the rebuild may or may not include newer OS packages, so check the Trivy report afterwards. Merging restarts the Immich database once.",
       ],
     },
     {
