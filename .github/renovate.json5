@@ -104,9 +104,21 @@
     },
     {
       // Immich requires a specific Postgres image (with its vector extensions).
-      // Only change it when the Immich release notes say so.
+      // The tag encodes the Postgres major and VectorChord versions, so never
+      // propose a new tag: change it only when the Immich release notes say so
+      // (a Postgres major also needs a dump and restore).
       matchDepNames: ["ghcr.io/immich-app/postgres"],
+      matchUpdateTypes: ["major", "minor", "patch"],
       enabled: false,
+    },
+    {
+      // Digest updates stay on: Immich republishes the same tag with Debian
+      // security fixes, and this is the only way to hear about them.
+      matchDepNames: ["ghcr.io/immich-app/postgres"],
+      matchUpdateTypes: ["digest"],
+      prBodyNotes: [
+        "Same tag, rebuilt upstream (usually OS security updates). Postgres and VectorChord versions don't change. Merging restarts the Immich database once.",
+      ],
     },
     {
       // Nextcloud can only upgrade one major version at a time, so propose

@@ -37,7 +37,13 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:8d292bdb796aa58bbbaa47fe971c8516f6f57d6a47e7172e62754feb6ed4e7b0
+          # VectorChord 0.4.3 without pgvecto.rs: the lean variant from the
+          # Immich upgrade docs. pgvecto.rs is no longer used (Immich v3 dropped
+          # it; the DB only has the vchord and vector extensions). Same vchord
+          # version as before, so no extension upgrade or reindex.
+          # Immich republishes this tag with Debian security updates; Renovate
+          # proposes new digests, but never a new tag (.github/renovate.json5).
+          image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3@sha256:dbf18b3ffea4a81434c65b71e20d27203baf903a0275f4341e4c16dfd901fd67
           ports:
             - containerPort: 5432
           env:
