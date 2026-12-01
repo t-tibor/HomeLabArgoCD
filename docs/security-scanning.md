@@ -71,6 +71,17 @@ These are known and are not surprises (yet). Ignore rules for them are a planned
 - **k3s and kube-system built-ins** (Traefik, CoreDNS, metrics-server, `svclb-*`): not managed here, findings are informational.
 - **Vulnerabilities in upstream images**: expected for many images; act on `Critical`/`High` ones with a `fixedVersion` by updating the image (usually a Renovate PR). Unfixed ones are reported too, but can only be waited out or mitigated.
 
+## Ignored vulnerabilities
+
+A few CVEs are hidden from all reports with `trivy.ignoreFile` in [values.yaml](../manifests/trivy-operator/values.yaml), because they can't affect this cluster. It uses Trivy's YAML ignore format (`ignoreFileName: .trivyignore.yaml`), where each entry carries a `statement` with the reason; the chart would turn a plain list into `- CVE-…` lines that the plain `.trivyignore` format doesn't parse. Only add one with a concrete reason, and remove it once the reason no longer holds.
+
+| CVE | What | Why it's ignored |
+|---|---|---|
+| CVE-2026-31789 | OpenSSL heap buffer overflow with large X.509 certificates | 32-bit systems only; both nodes are arm64 |
+| CVE-2026-8376 | Perl heap buffer overflow compiling regular expressions | 32-bit builds only; both nodes are arm64 |
+
+The ignore list applies to every image. If a 32-bit node (e.g. an armv7 Pi) ever joins the cluster, remove these entries.
+
 ## Checking it after an install or upgrade
 
 ```bash
