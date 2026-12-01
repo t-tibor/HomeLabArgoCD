@@ -1,0 +1,47 @@
+# kube-prometheus-stack: Prometheus, Alertmanager, Grafana, node-exporter,
+# kube-state-metrics and the Prometheus Operator, in `monitoring`.
+# The Argo CD Application keeps the Helm release name `prometheus-stack`, so
+# every object has the same name as in the original hand-made Helm install.
+
+# k3s runs the API server, controller-manager, scheduler and etcd inside the
+# k3s binary; their metrics are not exposed where the chart looks for them,
+# and the API server metrics alone would add many thousands of series.
+# Turned off to keep Prometheus memory down.
+kubeApiServer:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Data on the SSD: pinned to pi5, where `local-path` volumes are created
+    # under /data (the SSD). Metrics can be rebuilt, so a dynamic volume is
+    # enough (README → Storage).
+    nodeSelector:
+      storage: ssd
+    retention: 10d
+    # Whichever limit is hit first wins; keeps the volume from filling up.
+    retentionSize: 8GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 10Gi
+
+grafana:
+  # The chart would generate a random admin password and keep it with a Helm
+  # `lookup`, which Argo CD does not support: the password would change on
+  # every sync. The admin login comes from a Secret created by hand instead
+  # (docs/monitoring.md).
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password

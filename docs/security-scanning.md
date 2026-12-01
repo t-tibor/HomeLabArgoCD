@@ -51,7 +51,7 @@ To force a rescan of a workload, delete its report; the operator creates a new o
 
 ### Metrics
 
-The operator exposes Prometheus metrics, scraped through a `ServiceMonitor` labelled `release: prometheus-stack` (what the hand-installed kube-prometheus-stack selects on). Useful ones:
+The operator exposes Prometheus metrics, scraped through a `ServiceMonitor` labelled `release: prometheus-stack` (what kube-prometheus-stack selects on, see [monitoring.md](monitoring.md)). Useful ones:
 
 - `trivy_image_vulnerabilities{severity="Critical"}`: vulnerabilities per image and severity
 - `trivy_image_exposedsecrets`
@@ -68,7 +68,7 @@ These are known and are not surprises (yet). Ignore rules for them are a planned
 - **`hostPath` volumes**: Home Assistant (`/etc/localtime`) and zigbee2mqtt (the USB Zigbee adapter). Needed.
 - **system-upgrade-controller**: its `Plan` Jobs are privileged with the host root mounted, and the controller has broad RBAC. Needed to upgrade k3s (see [k3s-upgrade.md](k3s-upgrade.md)).
 - **Headlamp**: its service account is bound to `cluster-admin`, which the RBAC report flags.
-- **k3s and kube-system built-ins** (Traefik, CoreDNS, metrics-server, `svclb-*`) and the hand-installed monitoring stack: not managed here, findings are informational.
+- **k3s and kube-system built-ins** (Traefik, CoreDNS, metrics-server, `svclb-*`): not managed here, findings are informational.
 - **Vulnerabilities in upstream images**: expected for many images; act on `Critical`/`High` ones with a `fixedVersion` by updating the image (usually a Renovate PR). Unfixed ones are reported too, but can only be waited out or mitigated.
 
 ## Checking it after an install or upgrade
