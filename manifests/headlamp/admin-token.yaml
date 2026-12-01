@@ -1,0 +1,17 @@
+# Long-lived login token for the Headlamp UI.
+#
+# No secret value is stored here: Kubernetes' token controller fills in
+# `token`, `ca.crt` and `namespace` because of the annotation and type below.
+# The token belongs to the chart's `headlamp` ServiceAccount (bound to
+# cluster-admin by the chart) and stays valid only as long as that exact
+# ServiceAccount object exists. If the ServiceAccount is ever deleted and
+# recreated, the token is invalidated and the Secret is emptied; see
+# docs/headlamp.md for how to get a new one.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: headlamp-admin-secret
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: headlamp
+type: kubernetes.io/service-account-token

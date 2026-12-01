@@ -1,0 +1,17 @@
+# Headlamp: web UI for the cluster.
+# Chart: headlamp (version pinned in apps/headlamp.yml).
+# Upstream defaults: https://github.com/kubernetes-sigs/headlamp/blob/main/charts/headlamp/values.yaml
+# Login and background: docs/headlamp.md
+#
+# The chart's defaults are used. The keys below only spell out what the
+# login token in admin-token.yaml depends on, so a change of defaults in a
+# later chart version can't rename or unbind the ServiceAccount.
+
+serviceAccount:
+  create: true
+  name: headlamp
+
+# ClusterRoleBinding `headlamp-admin`: ServiceAccount `headlamp` -> cluster-admin.
+clusterRoleBinding:
+  create: true
+  clusterRoleName: cluster-admin

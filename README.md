@@ -55,7 +55,7 @@ The `argocd.argoproj.io/sync-wave` annotation controls the order in which `app-o
 |---|---|---|
 | `-2` | `argocd` | Argo CD itself, before anything it deploys |
 | `-1` | `local-path-provisioner` | storage must exist before anything that needs a volume |
-| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller`, `trivy-operator` | |
+| `0` (unannotated) | `cloudflared`, `smart-home`, `mcp-k8s`, `mcp-prometheus`, `system-upgrade-controller`, `trivy-operator`, `headlamp` | |
 | `1` | `zigbee2mqtt`, `immich`, `nextcloud`, `kube-prometheus-stack` | need storage |
 
 Give a new app a wave if it depends on storage or on another app being ready.
@@ -75,6 +75,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 | `mcp-prometheus` | `mcp-prometheus` | Helm chart `prometheus-mcp-server` + raw manifests | MCP server for querying Prometheus |
 | `system-upgrade-controller` | `system-upgrade` | Kustomize over the upstream release manifests (pinned tag) | Upgrades k3s on the nodes through `Plan`s, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md). Privileged on purpose (see [Things to know](#things-to-know)) |
 | `trivy-operator` | `trivy-system` | Helm chart `trivy-operator` + raw manifests | Continuous security scanning (image vulnerabilities, exposed secrets, workload config, RBAC); results as Kubernetes objects and Prometheus metrics, see [docs/security-scanning.md](docs/security-scanning.md) |
+| `headlamp` | `kube-system` | Helm chart `headlamp` + raw manifests | Web UI for the cluster, logged in with a `cluster-admin` token, see [docs/headlamp.md](docs/headlamp.md) |
 | `kube-prometheus-stack` | `monitoring` | Helm chart `kube-prometheus-stack` | Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics; Prometheus data on the SSD, see [docs/monitoring.md](docs/monitoring.md) |
 
 Chart versions are pinned in each `apps/*.yml` (`targetRevision`).
@@ -85,7 +86,6 @@ These were installed by hand and are not reconciled by Argo CD:
 
 - **k3s built-ins**: Traefik (ingress), CoreDNS, metrics-server.
 - **The repo credential secret** in `argocd`. `app-of-apps` is in [bootstrap/](bootstrap/) but applied by hand, not synced (see [Bootstrapping](#bootstrapping-a-new-cluster)). Argo CD's own installation is managed here.
-- **Headlamp** (cluster UI) in `kube-system`; its admin token secret is [manifests/headlamp/](manifests/headlamp/), applied manually.
 - **kubernetes-agent** in `k3s-agent`, an AI agent that uses `mcp-k8s`.
 - **Static PersistentVolumes** (see [Storage](#storage)).
 
@@ -228,3 +228,5 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes through system-upgrade-controller Plans (a Renovate PR), one minor version at a time, with the manual procedure and rollback as fallback.
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.
+- [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, and how its login token is tied to its ServiceAccount.
+- [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
