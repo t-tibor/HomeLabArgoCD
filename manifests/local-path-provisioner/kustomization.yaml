@@ -4,7 +4,7 @@ kind: Kustomization
 resources:
   # Pinned to a release tag (instead of master) so upstream changes only reach
   # the cluster when the tag is bumped here on purpose.
-  - https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.37/deploy/local-path-storage.yaml
+  - https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.38/deploy/local-path-storage.yaml
 
 patches:
   # Store volumes under /data (the SSD mount on pi5) instead of /opt/local-path-provisioner
