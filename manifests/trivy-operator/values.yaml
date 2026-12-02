@@ -125,6 +125,16 @@ trivy:
   # the reports show the full exposure. Each finding has a `fixedVersion`
   # field; it is empty for unfixed ones.
   ignoreUnfixed: false
+  # Scan the arm64 variant of multi-arch images, the one that actually runs on
+  # both nodes. Trivy has no default of its own here: without a platform, the
+  # registry client picks linux/amd64 from a multi-arch index, so the reports
+  # showed amd64 packages (arch=x86_64). `--platform` has no chart value or
+  # env var in the operator, so it goes through Trivy's config file, which the
+  # operator mounts into every scan Job (`--config`). Single-arch images
+  # ignore it. Change this if a node with another architecture is ever added.
+  configFile:
+    image:
+      platform: linux/arm64
   # CVEs that can't affect this cluster, hidden from every report. Each needs
   # a reason; see docs/security-scanning.md. Uses Trivy's YAML ignore format
   # (selected by the .yaml file name): the chart renders `ignoreFile` with
