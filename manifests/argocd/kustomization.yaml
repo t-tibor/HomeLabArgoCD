@@ -11,7 +11,7 @@ resources:
   # Upstream non-HA install, pinned to a release tag. Renovate bumps the tag
   # (custom regex manager in .github/renovate.json5). Read the upgrade notes
   # for every minor version in between before merging: docs/argocd-upgrade.md.
-  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
 
 patches:
   # Plain HTTP on argocd-server; TLS is terminated in front of it.
