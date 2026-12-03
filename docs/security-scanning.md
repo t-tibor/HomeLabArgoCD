@@ -95,7 +95,11 @@ Watch for `OOMKilled` scan Jobs on large images (Immich, Nextcloud, Home Assista
 
 ## Upgrading
 
-Renovate opens one PR (`trivy-operator` group) for the chart version in `apps/trivy-operator.yml` and the two images pinned in `manifests/trivy-operator/values.yaml` (the operator and trivy). Before merging:
+Renovate opens one PR (`trivy-operator` group) for the chart version in `apps/trivy-operator.yml` and the two images pinned in `manifests/trivy-operator/values.yaml` (the operator and trivy).
+
+**Patch updates are merged automatically.** Renovate waits 3 days after the release (`minimumReleaseAge`, a buffer against another compromised release like v0.69.4), opens the PR and squash-merges it itself on its next run; there are no CI checks to wait for. The steps below are skipped for these, so after one lands, check that the `trivy-operator` app is Synced and Healthy in Argo CD. If the PR also contains a minor or major update, or it is a digest-only update, it is not automerged.
+
+Before merging a minor or major update:
 
 1. Read the [trivy-operator release notes](https://github.com/aquasecurity/trivy-operator/releases) and, for the trivy image, the [Trivy release notes](https://github.com/aquasecurity/trivy/releases).
 2. Compare with the new chart's `values.yaml` defaults: if the chart moved to a different `image.tag`, `trivy.image.tag` or `policiesBundle.tag`, update the values file to match.
