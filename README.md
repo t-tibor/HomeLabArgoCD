@@ -113,7 +113,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 
 ## Dependency updates
 
-[Renovate](https://docs.renovatebot.com/) (GitHub app, configured in [.github/renovate.json5](.github/renovate.json5)) opens a PR whenever a newer version is available. Every Renovate PR is reviewed and merged by hand like any other PR, with one exception: **Trivy Operator patch updates are merged automatically** (see below). PR titles follow the CLAUDE.md rules, e.g. `chore(smart-home): update homeassistant/home-assistant docker tag to v<version>`. An issue called *Dependency Dashboard* lists every pending and open update.
+[Renovate](https://docs.renovatebot.com/) (GitHub app, configured in [.github/renovate.json5](.github/renovate.json5)) opens a PR whenever a newer version is available. **Patch updates are merged automatically** (see below); minor, major and digest-only updates are reviewed and merged by hand like any other PR. PR titles follow the CLAUDE.md rules, e.g. `chore(smart-home): update homeassistant/home-assistant docker tag to v<version>`. An issue called *Dependency Dashboard* lists every pending and open update.
 
 | What | Where | How Renovate finds it |
 |---|---|---|
@@ -142,13 +142,14 @@ Not tracked:
 - **New tags of the Immich Postgres image** are disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change the tag only when the Immich release notes say so. Digest updates are still proposed: when Immich rebuilds the same tag, Renovate opens a PR. A rebuild doesn't necessarily include newer OS packages (the December 2026 rebuild didn't), so check the Trivy report after merging rather than assuming it fixes CVEs.
 
 Automerged:
-- **Trivy Operator patch updates** (the chart in `apps/trivy-operator.yml` and the operator and trivy images in `manifests/trivy-operator/values.yaml`). Renovate waits 3 days after a patch release before opening the PR, then squash-merges it itself on its next run. The repo has no CI checks, so nothing gates the merge: check the trivy-operator app in Argo CD after one lands. A PR that also contains a minor or major Trivy update, and digest-only updates, are left for review like any other. Details in [docs/security-scanning.md](docs/security-scanning.md#upgrading).
+- **Patch updates of every dependency.** Renovate waits 3 days after a patch release before opening the PR (a buffer against broken or compromised releases), then squash-merges it itself on its next run. The repo has no CI checks, so nothing gates the merge: the Argo CD UI shows if an app broke afterwards, and a `revert:` PR undoes it.
+- **Not automerged**, even for patches: **k3s** and **Argo CD**, because both have steps before merging ([docs/k3s-upgrade.md](docs/k3s-upgrade.md), [docs/argocd-upgrade.md](docs/argocd-upgrade.md)). A grouped PR (Immich, Trivy Operator) is only automerged if every update in it is a patch. Digest-only updates are never automerged.
 
 Apps with strict upgrade paths:
 - **Nextcloud** upgrades only one major version at a time. Its image is pinned in `manifests/nextcloud/values.yaml` instead of following the chart, and Renovate proposes each major separately. Merge them in order, and wait until each one has finished its upgrade before the next.
 - **k3s** upgrades one minor version at a time, server before agent. Renovate proposes each minor separately; merge them in order, each one after both nodes finished the previous upgrade. See [docs/k3s-upgrade.md](docs/k3s-upgrade.md).
 
-Reviewing a Renovate PR:
+Reviewing a Renovate PR (minor, major and digest updates, and k3s and Argo CD patches):
 1. Read the release notes linked in the PR, especially for minor and major versions. A chart update can also bring a new app version: check the chart's `appVersion` unless the image is pinned.
 2. Merge it.
 3. Check that the app syncs and stays Healthy in Argo CD.

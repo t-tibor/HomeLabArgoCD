@@ -1,14 +1,13 @@
 // Renovate: opens a PR whenever a newer version of a Helm chart, container
-// image or pinned manifest is available. Every PR is reviewed and merged by
-// hand, except Trivy Operator patch updates (see the trivy-operator rules
-// below). See README → "Dependency updates".
+// image or pinned manifest is available. Patch updates are merged
+// automatically (except k3s and Argo CD); everything else is reviewed and
+// merged by hand. See README → "Dependency updates".
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended"],
   timezone: "Europe/Budapest",
 
-  // Every PR is reviewed and merged by hand. The only exception is the
-  // trivy-operator patch rule in packageRules.
+  // Off by default; patch updates are switched on in packageRules.
   automerge: false,
 
   // PR titles become the squash commit on main, so they follow the
@@ -95,6 +94,33 @@
 
   packageRules: [
     {
+      // Patch updates of every dependency are merged by Renovate itself.
+      // Minor, major and digest-only updates stay manual. A grouped PR is
+      // only automerged if every update in it is a patch.
+      // - minimumReleaseAge: wait 3 days before proposing a patch release, so
+      //   a broken or compromised release (like trivy v0.69.4) is likely
+      //   pulled first.
+      // - ignoreTests: the repo has no CI checks, and Renovate never automerges
+      //   without passing checks unless told to ignore them.
+      // - platformAutomerge off: GitHub's auto-merge is disabled for the repo
+      //   and main has no branch protection, so Renovate merges the PR itself.
+      // - squash, like every other PR: the PR title becomes the commit on main.
+      matchUpdateTypes: ["patch"],
+      minimumReleaseAge: "3 days",
+      automerge: true,
+      automergeType: "pr",
+      automergeStrategy: "squash",
+      platformAutomerge: false,
+      ignoreTests: true,
+    },
+    {
+      // Never automerged, not even patches: both have manual steps before
+      // merging (k3s database backup, Argo CD backup), see docs/k3s-upgrade.md
+      // and docs/argocd-upgrade.md.
+      matchDepNames: ["k3s-io/k3s", "argoproj/argo-cd"],
+      automerge: false,
+    },
+    {
       // Scope = app name, taken from the Application file name: apps/immich.yml → immich
       matchFileNames: ["apps/**"],
       semanticCommitScope: "{{{lowercase (replace '^apps/(.+)\\.ya?ml$' '$1' packageFile)}}}",
@@ -142,27 +168,6 @@
       prBodyNotes: [
         "Check the new chart's default `image.tag`, `trivy.image.tag` and `policiesBundle.tag` and keep manifests/trivy-operator/values.yaml in line with them (see docs/security-scanning.md).",
       ],
-    },
-    {
-      // Exception to "nothing is merged automatically": Trivy Operator patch
-      // updates are merged by Renovate itself. If the PR also contains a minor
-      // or major update (chart or image), it is not automerged, because every
-      // update in a PR must allow it. Digest-only updates stay manual too.
-      // - minimumReleaseAge: wait 3 days before proposing a patch release, so
-      //   a compromised release (like trivy v0.69.4) is likely pulled first.
-      // - ignoreTests: the repo has no CI checks, and Renovate never automerges
-      //   without passing checks unless told to ignore them.
-      // - platformAutomerge off: GitHub's auto-merge is disabled for the repo
-      //   and main has no branch protection, so Renovate merges the PR itself.
-      // - squash, like every other PR: the PR title becomes the commit on main.
-      matchDepNames: ["trivy-operator", "mirror.gcr.io/aquasec/trivy-operator", "mirror.gcr.io/aquasec/trivy"],
-      matchUpdateTypes: ["patch"],
-      minimumReleaseAge: "3 days",
-      automerge: true,
-      automergeType: "pr",
-      automergeStrategy: "squash",
-      platformAutomerge: false,
-      ignoreTests: true,
     },
     {
       // trivy v0.69.4 was a malicious release (supply-chain compromise,

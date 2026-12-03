@@ -26,6 +26,8 @@ sudo apt install sqlite3
 
 ## Before merging a k3s Renovate PR
 
+k3s PRs are never automerged, not even patch versions, because of these steps.
+
 1. **Read the k3s release notes** for the target version (<https://docs.k3s.io/release-notes/>), especially for a new minor: the Kubernetes changes, and the versions of the bundled Traefik, CoreDNS and metrics-server.
 2. **cgroup v2 on both nodes.** Since Kubernetes 1.35 the kubelet refuses to start on cgroup v1. Checked on 2026-11-28; recheck only after reinstalling a node.
    ```bash
