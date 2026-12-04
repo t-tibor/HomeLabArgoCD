@@ -14,6 +14,8 @@ Last manual upgrade: 2026-11-28, from v3.1.9 to v3.6.2, without any app downtime
 
 ## Before merging the Renovate PR
 
+Argo CD PRs are never automerged, not even patch versions, because of these steps.
+
 1. **Note the current and target version.** The PR shows both; the running version is:
    ```bash
    kubectl -n argocd get deploy argocd-server -o jsonpath='{.spec.template.spec.containers[0].image}'
