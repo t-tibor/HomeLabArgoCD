@@ -4,7 +4,7 @@ Immich is reachable from the internet through the Cloudflare Tunnel (`cloudflare
 
 The mobile app can't complete the Cloudflare Access login page, so it gets through Access with a Cloudflare **service token** sent as request headers. Only the owner's phone has that token: family members use the web app only.
 
-None of this is in Git. The Cloudflare side is configured in the Zero Trust dashboard (the tunnel is token-based, its routes live there too), and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up.
+None of this is in Git. The Cloudflare side is configured in the Zero Trust dashboard (the tunnel is token-based, its routes live there too), and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up. For how OIDC works and what each request in this login does, see [oidc-explained.md](oidc-explained.md).
 
 ## How it fits together
 
