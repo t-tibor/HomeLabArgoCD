@@ -69,7 +69,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 | `cloudflared` | `cloudflared` | raw manifests | Cloudflare Tunnel for reaching services from outside |
 | `smart-home` | `smart-home` | raw manifests | Home Assistant, Mosquitto (MQTT), MQTTX web client, light dashboard |
 | `zigbee2mqtt` | `smart-home` | Helm chart `zigbee2mqtt` | Zigbee ↔ MQTT bridge, pinned to the Pi 4 |
-| `immich` | `immich` | Helm chart `immich` + raw manifests | Photo library (machine learning disabled) with its own Postgres |
+| `immich` | `immich` | Helm chart `immich` + raw manifests | Photo library (machine learning disabled) with its own Postgres. Login through Cloudflare Access + OIDC, see [docs/immich-auth.md](docs/immich-auth.md) |
 | `nextcloud` | `nextcloud` | Helm chart `nextcloud` + raw manifests | File sync and sharing |
 | `mcp-k8s` | `mcp-k8s` | raw manifests | Read-only [Kubernetes MCP server](https://github.com/containers/kubernetes-mcp-server) for AI agents |
 | `mcp-prometheus` | `mcp-prometheus` | Helm chart `prometheus-mcp-server` + raw manifests | MCP server for querying Prometheus |
@@ -235,3 +235,4 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.
 - [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, how its login token is tied to its ServiceAccount, and the Trivy plugin (vulnerability dashboard).
 - [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
+- [docs/immich-auth.md](docs/immich-auth.md): Immich login: Cloudflare Access as OIDC provider (one Google login for the family on the web), the service token that lets the owner's mobile app through Access, and linking existing users.
