@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kubernetes-mcp-server
-          image: ghcr.io/containers/kubernetes-mcp-server:v0.1.3
+          image: ghcr.io/containers/kubernetes-mcp-server:v0.2.0
           imagePullPolicy: IfNotPresent
           args:
             # All settings live in the ConfigMap (03-config.yaml). Changes to
