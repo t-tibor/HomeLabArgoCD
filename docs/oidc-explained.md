@@ -63,7 +63,7 @@ Rule of thumb: **OAuth = access token = "may do X"; OIDC = ID token = "is person
 | **Relying Party (RP)**, client | The app that relies on the OP's statement | Immich; Cloudflare towards Google |
 | **Client ID** | Public name of the client at the OP | The SaaS app's Client ID |
 | **Client secret** | Password of the *client* (not the user), proves to the OP that the request comes from the real Immich server | The SaaS app's Client secret, stored in Immich |
-| **Redirect URI** (callback) | Where the OP may send the browser back to after login; must be registered in advance | `https://photos.example.com/auth/login`, ... |
+| **Redirect URI** (callback) | Where the OP may send the browser back to after login; must be registered in advance | `https://immich.tusorihomelab.org/auth/login`, ... |
 | **Scope** | What the client asks for | `openid email profile` |
 | **Claim** | One piece of information in a token | `email`, `sub`, `name`, ... |
 | **Authorization code** | Short-lived, single-use voucher the OP hands out through the browser | `?code=...` in the redirect |
@@ -204,7 +204,7 @@ Our setup has **two layers**, and Cloudflare is in the middle of both.
             OIDC                          OIDC
 Google  ◄────────────  Cloudflare Access  ◄────────────  Immich
  (OP)       RP              (OP)            RP
-                    + also a gate (reverse proxy) in front of photos.example.com
+                    + also a gate (reverse proxy) in front of immich.tusorihomelab.org
 ```
 
 - **Cloudflare ↔ Google**: Cloudflare is a *relying party* of Google. When you "log in with Google" at Cloudflare, Cloudflare runs exactly the flow from section 5 against Google. Google checks the password and 2FA.
@@ -224,21 +224,21 @@ sequenceDiagram
     participant CF as Cloudflare Access (team domain)
     participant G as Google
     participant I as Immich server
-    B->>E: 1. GET photos.example.com/
+    B->>E: 1. GET immich.tusorihomelab.org/
     E->>B: 302 to team domain login
     B->>CF: login
     CF->>B: 302 to Google (Cloudflare is the RP here)
     B->>G: Google login, password, 2FA
     G->>B: 302 back to Cloudflare with code
     CF->>G: code exchange (back channel)
-    CF->>B: CF_Authorization cookies, 302 to photos.example.com
-    B->>E: 2. GET photos.example.com/ (with cookie)
+    CF->>B: CF_Authorization cookies, 302 to immich.tusorihomelab.org
+    B->>E: 2. GET immich.tusorihomelab.org/ (with cookie)
     E->>I: forwarded through the tunnel + Cf-Access-Jwt-Assertion
     I->>B: Immich web app (not logged in)
     B->>I: 3. POST /api/oauth/authorize
     I->>B: {url: authorization URL}
     B->>CF: 4. GET .../authorization?client_id&redirect_uri&scope&state
-    CF->>B: 302 photos.example.com/auth/login?code&state (no page shown)
+    CF->>B: 302 immich.tusorihomelab.org/auth/login?code&state (no page shown)
     B->>I: 5. POST /api/oauth/callback {url with code and state}
     I->>CF: 6. POST .../token (code + client secret)
     CF->>I: id_token + access_token
@@ -253,12 +253,12 @@ GET https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>/.wel
 ```
 Response: JSON with `issuer`, `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`, `jwks_uri`, supported scopes and signing algorithms.
 
-**Step 1, the gate.** `GET https://photos.example.com/` without a `CF_Authorization` cookie. The Cloudflare edge doesn't forward it to the tunnel; it answers `302` to the Access login on `<team>.cloudflareaccess.com`. Cloudflare then sends the browser to Google (Cloudflare acting as an OIDC client of Google), the user logs in at Google, Google redirects back to Cloudflare with a code, Cloudflare exchanges it and learns the email. Cloudflare checks the email against the policy. If allowed, it sets:
+**Step 1, the gate.** `GET https://immich.tusorihomelab.org/` without a `CF_Authorization` cookie. The Cloudflare edge doesn't forward it to the tunnel; it answers `302` to the Access login on `<team>.cloudflareaccess.com`. Cloudflare then sends the browser to Google (Cloudflare acting as an OIDC client of Google), the user logs in at Google, Google redirects back to Cloudflare with a code, Cloudflare exchanges it and learns the email. Cloudflare checks the email against the policy. If allowed, it sets:
 
 - `CF_Authorization` on `<team>.cloudflareaccess.com`: Cloudflare's own login session (key to SSO, section 8);
-- `CF_Authorization` on `photos.example.com`: a JWT for this app;
+- `CF_Authorization` on `immich.tusorihomelab.org`: a JWT for this app;
 
-and redirects back to `https://photos.example.com/`.
+and redirects back to `https://immich.tusorihomelab.org/`.
 
 **Step 2, through the tunnel.** Now the edge accepts the request, and cloudflared forwards it to the Immich service with the header `Cf-Access-Jwt-Assertion: <jwt>`. Immich ignores this header. It serves the web app, which finds it isn't logged in.
 
@@ -266,25 +266,25 @@ and redirects back to `https://photos.example.com/`.
 
 ```http
 POST /api/oauth/authorize
-{"redirectUri": "https://photos.example.com/auth/login"}
+{"redirectUri": "https://immich.tusorihomelab.org/auth/login"}
 ```
 Response:
 ```json
-{"url": "https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>/authorization?client_id=<client-id>&redirect_uri=https%3A%2F%2Fphotos.example.com%2Fauth%2Flogin&response_type=code&scope=openid+email+profile&state=<random>"}
+{"url": "https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>/authorization?client_id=<client-id>&redirect_uri=https%3A%2F%2Fimmich.tusorihomelab.org%2Fauth%2Flogin&response_type=code&scope=openid+email+profile&state=<random>"}
 ```
 Immich keeps `state` in a cookie to check it later. The server builds the URL (not the browser) because it knows the client ID, the endpoint from discovery, and generates `state`.
 
 **Step 4, authorization at Cloudflare.** The browser opens that URL. Cloudflare checks: is the `client_id` known, is the `redirect_uri` registered for it, does the user have a Cloudflare session (yes, from step 1), does the user pass the SaaS app's policy. Everything is fine, so it shows no page at all and answers:
 
 ```
-302 Location: https://photos.example.com/auth/login?code=<one-time code>&state=<same random>
+302 Location: https://immich.tusorihomelab.org/auth/login?code=<one-time code>&state=<same random>
 ```
 
 **Step 5, back to Immich.** The Immich web page at `/auth/login` sees the `code` and posts the full URL to its server:
 
 ```http
 POST /api/oauth/callback
-{"url": "https://photos.example.com/auth/login?code=...&state=..."}
+{"url": "https://immich.tusorihomelab.org/auth/login?code=...&state=..."}
 ```
 The server compares `state` with its cookie. Mismatch → rejected (login CSRF protection).
 
@@ -294,7 +294,7 @@ The server compares `state` with its cookie. Mismatch → rejected (login CSRF p
 POST https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>/token
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=authorization_code&code=<code>&redirect_uri=https://photos.example.com/auth/login
+grant_type=authorization_code&code=<code>&redirect_uri=https://immich.tusorihomelab.org/auth/login
 &client_id=<client-id>&client_secret=<secret>
 ```
 Response:
@@ -311,7 +311,7 @@ Response:
 
 **Step 8, Immich's own session.** Immich creates a session and sets cookies: `immich_access_token` (a random session token, unrelated to the OIDC tokens), `immich_auth_type=oauth`, `immich_is_authenticated=true`. The OIDC tokens have done their job and are not used again.
 
-From now on, each request to `photos.example.com` carries two cookies: `CF_Authorization` (checked by the gate) and `immich_access_token` (checked by Immich).
+From now on, each request to `immich.tusorihomelab.org` carries two cookies: `CF_Authorization` (checked by the gate) and `immich_access_token` (checked by Immich).
 
 ## 8. Why the second login is silent (SSO)
 
