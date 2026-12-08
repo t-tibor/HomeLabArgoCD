@@ -236,3 +236,4 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, how its login token is tied to its ServiceAccount, and the Trivy plugin (vulnerability dashboard).
 - [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
 - [docs/immich-auth.md](docs/immich-auth.md): Immich login: Cloudflare Access as OIDC provider (one Google login for the family on the web), the service token that lets the owner's mobile app through Access, and linking existing users.
+- [docs/oidc-explained.md](docs/oidc-explained.md): OIDC from the basics (OAuth vs OIDC, JWTs, the authorization code flow and why each step exists), walked through on the Immich login request by request.

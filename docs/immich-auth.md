@@ -4,7 +4,7 @@ Immich is reachable from the internet through the Cloudflare Tunnel (`cloudflare
 
 The mobile app can't complete the Cloudflare Access login page, so it gets through Access with a Cloudflare **service token** sent as request headers. Only the owner's phone has that token: family members use the web app only.
 
-None of this is in Git. The Cloudflare side is configured in the Zero Trust dashboard (the tunnel is token-based, its routes live there too), and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up.
+None of this is in Git. The Cloudflare side is configured in the Zero Trust dashboard (the tunnel is token-based, its routes live there too), and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up. For how OIDC works and what each request in this login does, see [oidc-explained.md](oidc-explained.md).
 
 ## How it fits together
 
@@ -28,7 +28,7 @@ Two Cloudflare Access applications are involved:
 | Immich hostname | Self-hosted | Guards every request to the Immich hostname, browser and mobile app | Allow: Google email allow list. Service Auth: the mobile service token |
 | Immich OIDC | SaaS (OIDC) | Identity provider for Immich's OAuth login | Allow: the same Google email allow list |
 
-In the steps below, replace `photos.example.com` with the Immich hostname and `<team>` with the Zero Trust team name.
+The Immich hostname is `immich.tusorihomelab.org`. In the steps below, replace `<team>` with the Zero Trust team name.
 
 ## 1. Self-hosted Access app (existing)
 
@@ -40,9 +40,9 @@ Zero Trust → Access controls → Applications → Create new application → *
 
 - **Scopes**: `openid`, `email`, `profile`
 - **Redirect URLs** (lower case, no trailing slash; they must match exactly):
-  - `https://photos.example.com/auth/login`
-  - `https://photos.example.com/user-settings`
-  - `https://photos.example.com/api/oauth/mobile-redirect`
+  - `https://immich.tusorihomelab.org/auth/login`
+  - `https://immich.tusorihomelab.org/user-settings`
+  - `https://immich.tusorihomelab.org/api/oauth/mobile-redirect`
 - **PKCE**: off.
 - **Policy**: the Google email allow list (same as step 1).
 - **Authentication**: Google only, with **Apply instant authentication** on, so Access skips its identity-provider picker.
@@ -58,7 +58,7 @@ Check it from outside the home network:
 
 ```bash
 curl -si -H "CF-Access-Client-Id: <id>" -H "CF-Access-Client-Secret: <secret>" \
-  https://photos.example.com/api/server/ping
+  https://immich.tusorihomelab.org/api/server/ping
 ```
 
 `HTTP/2 200` with `{"res":"pong"}` means the token works. A `302` to `<team>.cloudflareaccess.com` with an empty body means Access rejected it (wrong app, policy not saved, or ID/secret from another token).
@@ -77,11 +77,11 @@ Immich web → Administration → Settings → Authentication Settings → **OAu
 | Scope | `openid email profile` |
 | Auto Register | on (creates an account on a family member's first login) |
 | Auto Launch | on (skips the Immich login page on the web; turn it on only after testing) |
-| Mobile Redirect URI Override | on, `https://photos.example.com/api/oauth/mobile-redirect` |
+| Mobile Redirect URI Override | on, `https://immich.tusorihomelab.org/api/oauth/mobile-redirect` |
 
 Leave **Password Authentication** on. It is one switch for the whole server, and the owner's account still uses a password (e.g. in the mobile app).
 
-To reach the password form on the web while auto-launch is on, open `https://photos.example.com/auth/login?autoLaunch=0`.
+To reach the password form on the web while auto-launch is on, open `https://immich.tusorihomelab.org/auth/login?autoLaunch=0`.
 
 ## Users
 
@@ -94,8 +94,8 @@ To reach the password form on the web while auto-launch is on, open `https://pho
 1. On the app's login screen, open the settings (gear) → Advanced → **Custom proxy headers** and add:
    - `CF-Access-Client-Id`: the service token's Client ID
    - `CF-Access-Client-Secret`: the service token's Client Secret
-2. Log in with `https://photos.example.com` (no `/api`, no trailing slash) and the password, or with OAuth.
-3. Optional, automatic URL switching (Settings → Networking): home Wi-Fi name, local URL (e.g. `http://<node-ip>:32283`, the Immich NodePort), and `https://photos.example.com` as external URL. Known app bugs: the Wi-Fi name must match exactly and only one name works reliably ([immich#21930](https://github.com/immich-app/immich/issues/21930)); if the app sticks to the wrong URL after changing networks, force-close and reopen it ([immich#15220](https://github.com/immich-app/immich/issues/15220)).
+2. Log in with `https://immich.tusorihomelab.org` (no `/api`, no trailing slash) and the password, or with OAuth.
+3. Optional, automatic URL switching (Settings → Networking): home Wi-Fi name, local URL (e.g. `http://<node-ip>:32283`, the Immich NodePort), and `https://immich.tusorihomelab.org` as external URL. Known app bugs: the Wi-Fi name must match exactly and only one name works reliably ([immich#21930](https://github.com/immich-app/immich/issues/21930)); if the app sticks to the wrong URL after changing networks, force-close and reopen it ([immich#15220](https://github.com/immich-app/immich/issues/15220)).
 
 ## Troubleshooting
 
