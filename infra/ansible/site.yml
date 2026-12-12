@@ -1,0 +1,14 @@
+# Sets up a Raspberry Pi as a k3s agent. Run from infra/ansible/:
+#   ansible-playbook site.yml
+# Safe to run again; it only changes what differs. See docs/node-provisioning.md.
+- name: Base OS
+  hosts: k3s_agents
+  become: true
+  roles:
+    - base
+
+- name: K3s agent
+  hosts: k3s_agents
+  become: true
+  roles:
+    - k3s

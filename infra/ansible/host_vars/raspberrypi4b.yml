@@ -1,0 +1,5 @@
+# Node labels, applied when the node registers with the cluster (k3s
+# `node-label`) and re-applied with kubectl on every playbook run.
+# A node can only have one value per key; `hw` is used for the Zigbee adapter.
+k3s_node_labels:
+  hw: zigbee-bridge

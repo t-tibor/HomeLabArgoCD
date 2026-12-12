@@ -1,0 +1,25 @@
+#cloud-config
+# First-boot settings for the Pi 4 (raspberrypi4b), read by cloud-init on
+# Raspberry Pi OS (Trixie or newer). After flashing the SD card, copy this file
+# over the `user-data` file on the card's boot partition (bootfs).
+# Only what's needed to reach the Pi over SSH is set here; everything else is
+# done by the Ansible playbook in infra/ansible/. See docs/node-provisioning.md.
+#
+# The SSH key below is a *public* key, so it's fine to commit. Never put a
+# password or the k3s token in this file.
+hostname: raspberrypi4b
+manage_etc_hosts: true
+timezone: Europe/Budapest
+
+users:
+  # Must match ansible_user in infra/ansible/inventory.yml.
+  - name: homelab
+    groups: users,adm,sudo,gpio,i2c,dialout
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY
+
+enable_ssh: true
+ssh_pwauth: false

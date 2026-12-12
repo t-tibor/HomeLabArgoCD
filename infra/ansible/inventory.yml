@@ -1,0 +1,11 @@
+# Nodes managed by Ansible. pi5 (k3s server) is set up by hand for now; see
+# README → Bootstrapping a new cluster.
+all:
+  vars:
+    # Created on first boot by infra/cloud-init/<node>/user-data.
+    ansible_user: homelab
+  children:
+    k3s_agents:
+      hosts:
+        raspberrypi4b:
+          ansible_host: raspberrypi4b.local
