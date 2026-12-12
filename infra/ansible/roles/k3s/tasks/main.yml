@@ -1,55 +1,75 @@
-# Installs the k3s agent at the version the system-upgrade-controller Plans pin,
-# so a fresh node joins at the version the cluster runs. Later upgrades are done
-# by those Plans (docs/k3s-upgrade.md), not by this role.
+# Installs k3s (server or agent) at the version the system-upgrade-controller
+# Plans pin, and manages /etc/rancher/k3s/config.yaml and the node labels.
+# Later upgrades are done by those Plans (docs/k3s-upgrade.md), not by this role.
+- name: Check the role
+  ansible.builtin.assert:
+    that:
+      - k3s_role in ['server', 'agent']
+      - k3s_role == 'server' or k3s_server_url is match('https://')
+    fail_msg: Set k3s_role to server or agent, and k3s_server_url for agents.
+
+- name: Set the service name
+  ansible.builtin.set_fact:
+    k3s_service: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"
+
 - name: Read the k3s version from the upgrade Plans
   ansible.builtin.set_fact:
     k3s_version: >-
       {{ (lookup('ansible.builtin.file', k3s_plans_file) | from_yaml_all
-          | selectattr('metadata.name', 'equalto', 'k3s-agent') | first).spec.version }}
+          | selectattr('metadata.name', 'equalto', 'k3s-' ~ k3s_role) | first).spec.version }}
 
-- name: Read the join token from .local/
-  ansible.builtin.set_fact:
-    k3s_token: "{{ lookup('ansible.builtin.file', k3s_token_file) | trim }}"
-  no_log: true
+- name: Create /etc/rancher/k3s
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
-- name: Write the k3s config (node labels)
+- name: Write the k3s config
   ansible.builtin.template:
     src: config.yaml.j2
     dest: /etc/rancher/k3s/config.yaml
     owner: root
     group: root
     mode: "0600"
-  notify: Restart k3s-agent
+    backup: true
+  notify: Restart k3s
 
 - name: Check the installed k3s version
   ansible.builtin.command: /usr/local/bin/k3s --version
   register: k3s_installed
-  check_mode: false
   changed_when: false
   failed_when: false
+  check_mode: false
 
-- name: Download the install script of this k3s version
-  ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
-    dest: /usr/local/bin/k3s-install.sh
-    owner: root
-    group: root
-    mode: "0755"
+- name: Install k3s
   when: k3s_installed.rc != 0
+  block:
+    - name: Read the join token from .local/
+      ansible.builtin.set_fact:
+        k3s_token: "{{ lookup('ansible.builtin.file', k3s_token_file) | trim }}"
+      no_log: true
+      when: k3s_role == 'agent'
 
-# INSTALL_K3S_EXEC=agent and K3S_URL: without them the script sets the node
-# up as a second server. The script stores K3S_URL and K3S_TOKEN in
-# /etc/systemd/system/k3s-agent.service.env.
-- name: Install the k3s agent
-  ansible.builtin.command: /usr/local/bin/k3s-install.sh
-  environment:
-    INSTALL_K3S_VERSION: "{{ k3s_version }}"
-    INSTALL_K3S_EXEC: agent
-    K3S_URL: "{{ k3s_server_url }}"
-    K3S_TOKEN: "{{ k3s_token }}"
-  when: k3s_installed.rc != 0
-  changed_when: true
-  no_log: true
+    - name: Download the install script of this k3s version
+      ansible.builtin.get_url:
+        url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
+        dest: /usr/local/bin/k3s-install.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Agents: INSTALL_K3S_EXEC=agent and K3S_URL, or the script sets the node up
+    # as a second server. The script stores K3S_URL and K3S_TOKEN in
+    # /etc/systemd/system/k3s-agent.service.env.
+    - name: Install the k3s {{ k3s_role }}
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh
+      environment: >-
+        {{ {'INSTALL_K3S_VERSION': k3s_version, 'INSTALL_K3S_EXEC': k3s_role}
+           | combine({'K3S_URL': k3s_server_url, 'K3S_TOKEN': k3s_token} if k3s_role == 'agent' else {}) }}
+      changed_when: true
+      no_log: true
 
 - name: Warn if the running version differs from the Plans
   ansible.builtin.debug:
@@ -60,13 +80,13 @@
     - k3s_installed.rc == 0
     - k3s_version not in k3s_installed.stdout
 
-- name: Start k3s-agent on boot
+- name: Start k3s on boot
   ansible.builtin.systemd_service:
-    name: k3s-agent
+    name: "{{ k3s_service }}"
     enabled: true
     state: started
 
-- name: Restart k3s-agent now if its config changed
+- name: Restart k3s now if its config changed
   ansible.builtin.meta: flush_handlers
 
 # k3s applies node-label only when the node first registers, so labels changed
@@ -78,11 +98,11 @@
   delegate_to: localhost
   become: false
   changed_when: false
+  check_mode: false
   when: k3s_label_with_kubectl
   retries: 10
   delay: 15
   register: k3s_node_ready
-  check_mode: false
   until: k3s_node_ready.rc == 0
 
 - name: Apply the node labels

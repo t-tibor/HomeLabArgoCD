@@ -1,20 +1,34 @@
-# Node provisioning (Pi 4)
+# Node provisioning
 
-The Pi 4 (`raspberrypi4b`, k3s agent) is set up from code in [infra/](../infra/), so reinstalling it (new SD card, broken card) is: flash, copy one file, run one command. pi5 (k3s server) is still set up by hand, see [README → Bootstrapping](../README.md#bootstrapping-a-new-cluster).
+Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`raspberrypi4b`, k3s agent) that covers a full reinstall (new SD card, broken card): flash, copy one file, run one command. For pi5 (k3s server, control plane) Ansible manages the settings of the running node; a reinstall of pi5 is a new cluster and is not automated yet (see [pi5](#pi5-control-plane)).
 
 | What | Where | Applied by |
 |---|---|---|
-| Hostname, admin user, SSH key, timezone | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, I2C (BME280), `/data` | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
-| k3s agent install, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), labels in [host_vars/raspberrypi4b.yml](../infra/ansible/host_vars/raspberrypi4b.yml) | Ansible, from your laptop |
+| Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
+| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data` | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
+| k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), per node in [host_vars/](../infra/ansible/host_vars/) | Ansible, from your laptop |
+| Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
 
 Ansible is pushed from a laptop, not pulled by the Pi: OS changes and reboots are rare and are better started by hand. Run it again after merging a change under `infra/`; it only changes what differs.
 
 How the parts fit:
-- **k3s version.** The playbook installs the version pinned in the `k3s-agent` Plan in [manifests/system-upgrade-controller/plans.yaml](../manifests/system-upgrade-controller/plans.yaml), so a fresh node joins at the version the cluster runs. It only installs k3s when it's missing; upgrades stay with system-upgrade-controller ([docs/k3s-upgrade.md](k3s-upgrade.md)). If the installed version differs from the Plan, the playbook prints a warning and leaves it alone.
+- **k3s config.** Ansible writes the whole `/etc/rancher/k3s/config.yaml` from `k3s_node_labels` and `k3s_config` in the node's `host_vars` (pi5: `disable: [local-storage]`, `storage=ssd`) and restarts k3s when it changes, keeping the previous file next to it as a backup. A setting that is only in the file on the node and not in `host_vars` is removed, so change k3s settings in Git, not on the node.
+- **k3s version.** The playbook installs the version pinned in the matching Plan (`k3s-server` or `k3s-agent`) in [manifests/system-upgrade-controller/plans.yaml](../manifests/system-upgrade-controller/plans.yaml), so a fresh node joins at the version the cluster runs. It only installs k3s when it's missing; upgrades stay with system-upgrade-controller ([docs/k3s-upgrade.md](k3s-upgrade.md)). If the installed version differs from the Plan, the playbook prints a warning and leaves it alone.
 - **Node labels.** They go into `node-label` in `/etc/rancher/k3s/config.yaml`, so the node registers with them. k3s applies `node-label` only at registration, so the playbook also runs `kubectl label --overwrite` from your laptop (current kubeconfig context). Changing a label in `host_vars` and running the playbook updates the cluster. Labels removed from `host_vars` are not removed from the node; do that with `kubectl label node raspberrypi4b <key>-`.
 - **Join settings.** The k3s install script stores `K3S_URL` and `K3S_TOKEN` in `/etc/systemd/system/k3s-agent.service.env`, as before, so the manual upgrade in [docs/k3s-upgrade.md](k3s-upgrade.md#manual-upgrade-fallback) still works.
+
+## Running it
+
+From `infra/ansible/`:
+```bash
+ansible all -m ping                              # can Ansible reach both nodes?
+ansible-playbook site.yml --check --diff         # dry run: what would change
+ansible-playbook site.yml                        # apply to both nodes
+ansible-playbook site.yml --limit pi5            # one node only
+ansible-playbook site.yml -e base_upgrade_packages=false   # skip the apt upgrade
+```
+Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on.
 
 ## One-time setup on the laptop
 
@@ -91,6 +105,16 @@ df -h /
 In the zigbee2mqtt frontend, the devices should be listed and report again. The new Node object is schedulable; the cordon from step 3 was on the old one.
 
 **If something goes wrong,** go back to the old card: `kubectl delete node raspberrypi4b`, put the old card back and boot, then `kubectl label node raspberrypi4b hw=zigbee-bridge` (the old install has no `node-label` setting).
+
+## pi5 (control plane)
+
+pi5 was set up by hand before this existed. Ansible now manages its packages and k3s config, but:
+- **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with a cloud-init file for it and mounting the SSD at `/data`.
+- Its `host_vars` must hold **every** setting of its current `config.yaml`, or the first run removes it. To compare, collect the node's settings with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
+  ```bash
+  ssh pi5 'sudo sh -s' < infra/scripts/collect-node-info.sh > .local/pi5-info.txt
+  ```
+  and run `ansible-playbook site.yml --limit pi5 --check --diff` to see the difference before applying.
 
 ## Changing the setup later
 

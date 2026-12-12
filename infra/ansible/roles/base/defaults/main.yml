@@ -1,0 +1,5 @@
+# Upgrade all OS packages on every run (apt dist-upgrade). Kernel updates take
+# effect at the next reboot; the playbook doesn't reboot for them.
+base_upgrade_packages: true
+# Enable the I2C bus (for sensors such as the BME280).
+base_i2c: false

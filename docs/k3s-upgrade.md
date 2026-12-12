@@ -11,7 +11,7 @@ Last done on 2026-11-28 (manually), from v1.33 to **v1.37.2+k3s1**, in about 20 
 - **No `channel:`.** The version is pinned, so k3s only changes through a reviewed PR.
 - **The k3s database is backed up by hand before merging** (see [Before merging](#before-merging-a-k3s-renovate-pr)). The Plans don't do it: SUC mounts the whole host filesystem into every container of an upgrade Job, so automating it would mean trusting an extra image with the host. That's left for later.
 - **Cordon, but don't drain.** The apps are pinned (SSD data on pi5, Zigbee adapter on the Pi 4) and have nowhere else to go. They don't need to move anyway: when k3s restarts, running containers keep going. Each node is cordoned during its upgrade and uncordoned afterwards.
-- **What the upgrade does:** the upgrade Job (privileged, host root mounted) replaces `/usr/local/bin/k3s` with the binary from `rancher/k3s-upgrade:<version>` and restarts k3s. `/etc/rancher/k3s/config.yaml` (pi5: `disable: [local-storage]`; Pi 4: `node-label`, written by [Ansible](node-provisioning.md)) and the Pi 4's join settings are not touched.
+- **What the upgrade does:** the upgrade Job (privileged, host root mounted) replaces `/usr/local/bin/k3s` with the binary from `rancher/k3s-upgrade:<version>` and restarts k3s. `/etc/rancher/k3s/config.yaml` (written by [Ansible](node-provisioning.md)) and the Pi 4's join settings are not touched.
 - **A version equal to the running one is a no-op**: the Job finds the same binary and exits, and the node is uncordoned again.
 - **No downgrades.** `k3s-upgrade` refuses to install an older version. The Plan fails and the node stays cordoned (see [If an upgrade fails](#if-an-upgrade-fails)).
 

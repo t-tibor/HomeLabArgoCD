@@ -3,3 +3,6 @@
 # A node can only have one value per key; `hw` is used for the Zigbee adapter.
 k3s_node_labels:
   hw: zigbee-bridge
+
+# The BME280 temperature sensor is on the I2C bus.
+base_i2c: true

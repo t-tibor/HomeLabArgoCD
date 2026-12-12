@@ -1,13 +1,18 @@
+# server or agent (set in group_vars).
+k3s_role: agent
 # Repo root, relative to this role.
 k3s_repo_root: "{{ role_path }}/../../../.."
-# The k3s version comes from the k3s-agent Plan (one source of truth, bumped by Renovate).
+# The k3s version comes from the upgrade Plans (one source of truth, bumped by
+# Renovate): the k3s-server Plan for servers, k3s-agent for agents.
 k3s_plans_file: "{{ k3s_repo_root }}/manifests/system-upgrade-controller/plans.yaml"
-# The join token: never committed. Copy it from pi5 into this gitignored file
-# (see docs/node-provisioning.md).
+# The agent join token: never committed. Copy it into this gitignored file
+# (see docs/node-provisioning.md). Not needed for servers.
 k3s_token_file: "{{ k3s_repo_root }}/.local/k3s-token"
-# Server to join, e.g. https://pi5.local:6443 (set in group_vars).
+# Server an agent joins, e.g. https://pi5.local:6443 (set in group_vars).
 k3s_server_url: ""
 # Labels for this node, e.g. {hw: zigbee-bridge} (set in host_vars).
 k3s_node_labels: {}
+# Other keys for /etc/rancher/k3s/config.yaml, e.g. {disable: [local-storage]}.
+k3s_config: {}
 # Also apply the labels with kubectl from the machine running Ansible.
 k3s_label_with_kubectl: true

@@ -1,0 +1,9 @@
+k3s_node_labels:
+  storage: ssd
+
+# Other settings for /etc/rancher/k3s/config.yaml, written as-is.
+# k3s's bundled local-path-provisioner is off because the Argo CD-managed one
+# replaces it (README → Storage).
+k3s_config:
+  disable:
+    - local-storage

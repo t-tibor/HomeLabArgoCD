@@ -1,0 +1,3 @@
+# Default SSH user. Created on first boot by infra/cloud-init/<node>/user-data;
+# override per node in host_vars if a node was set up differently.
+ansible_user: homelab

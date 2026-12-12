@@ -1,10 +1,13 @@
-# Nodes managed by Ansible. pi5 (k3s server) is set up by hand for now; see
-# README → Bootstrapping a new cluster.
+# Nodes managed by Ansible. Reach them as set by ansible_host/ansible_user.
 all:
-  vars:
-    # Created on first boot by infra/cloud-init/<node>/user-data.
-    ansible_user: homelab
   children:
+    # The control plane. Ansible manages its config; it installs k3s on it only
+    # when k3s is missing (a fresh install there means a new cluster, see
+    # docs/node-provisioning.md).
+    k3s_servers:
+      hosts:
+        pi5:
+          ansible_host: pi5.local
     k3s_agents:
       hosts:
         raspberrypi4b:

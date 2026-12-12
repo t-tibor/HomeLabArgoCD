@@ -1,8 +1,7 @@
 # Managed by Ansible (infra/ansible/roles/k3s). Local edits are overwritten.
+{% if k3s_role == 'agent' %}
 # The server URL and token are in /etc/systemd/system/k3s-agent.service.env.
-{% if k3s_node_labels %}
-node-label:
-{% for key, value in k3s_node_labels | dictsort %}
-  - "{{ key }}={{ value }}"
-{% endfor %}
 {% endif %}
+{% set labels = [] %}
+{% for key, value in k3s_node_labels | dictsort %}{{ labels.append(key ~ '=' ~ value) }}{% endfor %}
+{{ (({'node-label': labels} if labels else {}) | combine(k3s_config)) | to_nice_yaml(indent=2) }}

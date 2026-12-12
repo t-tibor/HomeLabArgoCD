@@ -2,7 +2,7 @@
 
 GitOps configuration for a two-node Raspberry Pi [k3s](https://k3s.io/) cluster at home, deployed by [Argo CD](https://argo-cd.readthedocs.io/).
 
-This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions, plus the OS and k3s agent setup of the Pi 4 in [infra/](infra/) (cloud-init and Ansible, see [docs/node-provisioning.md](docs/node-provisioning.md)).
+This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions, plus the OS and k3s setup of both nodes in [infra/](infra/) (cloud-init and Ansible, see [docs/node-provisioning.md](docs/node-provisioning.md)).
 
 New here? Read [How it works](#how-it-works) first, then [Making changes](#making-changes).
 
@@ -15,11 +15,7 @@ New here? Read [How it works](#how-it-works) first, then [Making changes](#makin
 
 Node labels are used for scheduling: anything with large or important data is pinned to `pi5` (`storage=ssd`); Zigbee2MQTT must run on the Pi 4 because the Zigbee adapter is plugged in there (`hw=zigbee-bridge`). The BME280 sensor has no label of its own: a node can only have one value for the `hw` key, and it is used for the Zigbee adapter.
 
-The Pi 4's labels are code: they are in [infra/ansible/host_vars/raspberrypi4b.yml](infra/ansible/host_vars/raspberrypi4b.yml) and applied by its Ansible playbook (see [docs/node-provisioning.md](docs/node-provisioning.md)). pi5 is set up by hand, so its label is too:
-
-```bash
-kubectl label node pi5 storage=ssd
-```
+Node labels are code: they are in [infra/ansible/host_vars/](infra/ansible/host_vars/) (`k3s_node_labels`), one file per node, and applied by the Ansible playbook (see [docs/node-provisioning.md](docs/node-provisioning.md)).
 
 ## How it works
 
@@ -38,7 +34,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
-- **`infra/`** is not read by Argo CD. It sets up the Pi 4 itself: first-boot settings for cloud-init and an Ansible playbook (OS settings, k3s agent, node labels) that you run from a laptop. See [docs/node-provisioning.md](docs/node-provisioning.md).
+- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook (OS settings, k3s install and config, node labels) for both nodes that you run from a laptop. See [docs/node-provisioning.md](docs/node-provisioning.md).
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
@@ -96,7 +92,7 @@ There are two kinds of volumes:
 1. **Dynamic volumes (`local-path`, the default StorageClass).** Created on demand by `local-path-provisioner` under `/data/local-path-storage-provisioner/` on whichever node the pod lands on. On `pi5` that is the SSD; on the Pi 4 it is the SD card. Good for small app data, and for data that can be rebuilt (Prometheus, Trivy database).
 2. **Static `hostPath` volumes for important data.** Pre-created PersistentVolumes under `/data/volumes/<app>/` on `pi5`, pinned with node affinity `storage=ssd`, reclaim policy `Retain`. The PVCs in this repo bind to them with `storageClassName: ""` and `volumeName`. Used by Home Assistant, Immich (library and Postgres) and Nextcloud. The PV objects themselves are **not** in this repo; create them by hand before deploying those apps on a new cluster.
 
-k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
+k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`, written by Ansible from [infra/ansible/host_vars/pi5.yml](infra/ansible/host_vars/pi5.yml)), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
 
 ## Secrets
 
@@ -157,7 +153,7 @@ Reviewing a Renovate PR (minor, major and digest updates, and k3s and Argo CD pa
 
 ## Bootstrapping a new cluster
 
-1. Install k3s on `pi5` with `/etc/rancher/k3s/config.yaml` containing `disable: [local-storage]`, mount the SSD at `/data`, and label it (see [The cluster](#the-cluster)). Then set up the Pi 4 with cloud-init and Ansible, which joins it as an agent and labels it: [docs/node-provisioning.md](docs/node-provisioning.md).
+1. Install Raspberry Pi OS on both nodes and mount the SSD at `/data` on `pi5`. Run the Ansible playbook from [infra/ansible/](infra/ansible/): it installs k3s on `pi5` (with `disable: [local-storage]`), joins the Pi 4 as an agent and labels both. See [docs/node-provisioning.md](docs/node-provisioning.md).
 2. Install Argo CD from this repo as described in [Argo CD setup → Bootstrap](#bootstrap-new-cluster-only).
 3. Create the secrets and static PersistentVolumes the apps need (see [Secrets](#secrets) and [Storage](#storage)).
 4. Create the root Application from this repo. It syncs on its own and creates all the apps:
