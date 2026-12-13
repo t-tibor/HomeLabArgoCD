@@ -3,3 +3,7 @@
 base_upgrade_packages: true
 # Enable the I2C bus (for sensors such as the BME280).
 base_i2c: false
+# Filesystems to keep in /etc/fstab and mounted, e.g. the SSD partitions on
+# pi5: [{path: /data, src: UUID=..., fstype: ext4, opts: defaults,noatime}].
+# The partitions must exist already; this doesn't create or format them.
+base_mounts: []

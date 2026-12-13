@@ -56,6 +56,25 @@
   changed_when: true
   notify: Reboot
 
+- name: Keep the extra filesystems in /etc/fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+{{ item.path | regex_escape }}\s'
+    line: "{{ item.src }} {{ item.path }} {{ item.fstype }} {{ item.opts | default('defaults') }} 0 2"
+    backup: true
+  loop: "{{ base_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Mount the extra filesystems
+  # ansible.posix.mount would add a collection dependency; fstab is handled above.
+  ansible.builtin.command: mount {{ item.path }}  # noqa: command-instead-of-module
+  loop: "{{ base_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path not in (ansible_facts.mounts | map(attribute='mount'))
+  changed_when: true
+
 # local-path-provisioner creates volumes under /data/local-path-storage-provisioner/.
 - name: Create /data
   ansible.builtin.file:

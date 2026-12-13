@@ -5,7 +5,7 @@ Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`
 | What | Where | Applied by |
 |---|---|---|
 | Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data` | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
+| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data`, SSD mounts (pi5) | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
 | k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), per node in [host_vars/](../infra/ansible/host_vars/) | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
@@ -110,7 +110,9 @@ In the zigbee2mqtt frontend, the devices should be listed and report again. The 
 
 pi5 was set up by hand before this existed. Ansible now manages its packages and k3s config, but:
 - **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with a cloud-init file for it and mounting the SSD at `/data`.
-- Its `host_vars` must hold **every** setting of its current `config.yaml`, or the first run removes it. To compare, collect the node's settings with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
+- What its [host_vars](../infra/ansible/host_vars/pi5.yml) hold was taken from the node in December 2026: SSH user `pi`, `config.yaml` with only `disable: [local-storage]`, and the three NVMe partitions in `/etc/fstab` (`/var/log`, `/var/lib/rancher`, `/data`). The first run adds `node-label: [storage=ssd]` to `config.yaml`, which restarts k3s once (the label is already on the node, so nothing else changes).
+- Not managed by Ansible (yet): Raspberry Pi OS Bookworm itself (the Pi 4 gets Trixie on reinstall), the 512 MB swap file (`dphys-swapfile`), and a **PostgreSQL server installed directly on pi5** (`postgresql.service`, outside the cluster). Check whether it's still used before a reinstall.
+- `host_vars` must hold **every** setting of pi5's `config.yaml`, or a run removes it. Before changing k3s settings by hand there, or after a while, compare again with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
   ```bash
   ssh pi5 'sudo sh -s' < infra/scripts/collect-node-info.sh > .local/pi5-info.txt
   ```
