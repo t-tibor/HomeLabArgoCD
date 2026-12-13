@@ -191,7 +191,7 @@ Reviewing a Renovate PR (minor, major and digest updates, and k3s and Argo CD pa
 
 ### Argo CD manages itself
 
-[apps/argocd.yml](apps/argocd.yml) syncs [manifests/argocd/](manifests/argocd/): the upstream non-HA `install.yaml`, pinned to a release tag, plus a patch that sets `server.insecure: "true"` in `argocd-cmd-params-cm` (plain HTTP; TLS is terminated in front of it). Upgrades are Renovate PRs that bump the tag; see [docs/argocd-upgrade.md](docs/argocd-upgrade.md).
+[apps/argocd.yml](apps/argocd.yml) syncs [manifests/argocd/](manifests/argocd/): the upstream non-HA `install.yaml`, pinned to a release tag, plus a patch to `argocd-cmd-params-cm` that sets `server.insecure: "true"` (plain HTTP; TLS is terminated in front of it) and the log level of every component to `warn`. At the default `info` they log every reconcile and gRPC call, several MB an hour written to the node's SD card. The components read these settings at startup: after changing one, run `kubectl -n argocd rollout restart` on the affected Deployment or StatefulSet. Upgrades are Renovate PRs that bump the tag; see [docs/argocd-upgrade.md](docs/argocd-upgrade.md).
 
 This Application deviates from the usual pattern on purpose:
 
