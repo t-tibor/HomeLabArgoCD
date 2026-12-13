@@ -1,6 +1,6 @@
 # Headlamp (cluster UI)
 
-[Headlamp](https://headlamp.dev/) runs in `kube-system`. It is deployed by [apps/headlamp.yml](../apps/headlamp.yml): the upstream `headlamp` Helm chart with the values in [manifests/headlamp/values.yaml](../manifests/headlamp/values.yaml), plus the login token Secret in [manifests/headlamp/admin-token.yaml](../manifests/headlamp/admin-token.yaml).
+[Headlamp](https://headlamp.dev/) runs in `kube-system`. It is deployed by [apps/headlamp.yml](../apps/headlamp.yml): the upstream `headlamp` Helm chart with the values in [manifests/headlamp/values.yaml](../manifests/headlamp/values.yaml), plus the login token Secret in [manifests/headlamp/admin-token.yaml](../manifests/headlamp/admin-token.yaml). It logs at `warn` (`-log-level=warn` in `config.extraArgs`) instead of logging every request; set it to `info` or `debug` when debugging.
 
 It has no Ingress; reach it with a port-forward:
 

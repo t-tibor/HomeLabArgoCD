@@ -6,7 +6,15 @@
 # Mostly the chart's defaults. serviceAccount and clusterRoleBinding only
 # spell out what the login token in admin-token.yaml depends on, so a change
 # of defaults in a later chart version can't rename or unbind the
-# ServiceAccount. The rest adds the Trivy plugin (vulnerability dashboard).
+# ServiceAccount. config.extraArgs lowers the log level. The rest adds the
+# Trivy plugin (vulnerability dashboard).
+
+# Log only warnings and errors. At the default (info) Headlamp logs every API
+# request it proxies, about 1,000 lines an hour while the UI is open, written
+# to the SD card when it runs on the Pi 4.
+config:
+  extraArgs:
+    - "-log-level=warn"
 
 serviceAccount:
   create: true
