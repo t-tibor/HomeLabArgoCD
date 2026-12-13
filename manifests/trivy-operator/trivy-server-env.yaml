@@ -1,0 +1,10 @@
+# Extra environment of the Trivy server (trivy.valuesFromConfigMap in
+# values.yaml). TMPDIR moves its temp files from the /tmp emptyDir (on the SD
+# card of pi5) to the database volume on the SSD.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trivy-server-env
+  namespace: trivy-system
+data:
+  TMPDIR: /home/scanner/tmp
