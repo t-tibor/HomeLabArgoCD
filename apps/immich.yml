@@ -13,6 +13,12 @@ spec:
     chart: immich
     targetRevision: 0.13.4
     helm:
+      # Helm 4 (Argo CD v3.6.6 repo-server) refuses the chart: its values
+      # schema $refs the bjw-s common library schema by URL, and Helm 4 does
+      # not resolve external $refs ("external schema $ref resolution is not
+      # supported"). Every render failed, so the app could not sync. Remove
+      # once a chart version bundles the schema or Helm resolves the $ref.
+      skipSchemaValidation: true
       valueFiles:
         - $values/manifests/immich/values.yml
   - repoURL: https://github.com/t-tibor/HomeLabArgoCD.git

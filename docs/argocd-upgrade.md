@@ -70,6 +70,7 @@ Then revert the Renovate PR on `main` (a `revert:` PR), or the `argocd` app's se
 
 ## Version notes
 
+- **v3.6.6 (2026-12-13):** the repo-server runs Helm v4.3.3. Helm 4 fails on charts whose values schema `$ref`s another schema by URL ("external schema $ref resolution is not supported"). The immich chart (0.13.4, bjw-s common library) is one: the `immich` app went to `ComparisonError` and stopped syncing. Fixed with `helm.skipSchemaValidation: true` in `apps/immich.yml`. When a Helm app shows `ComparisonError` after an upgrade, check for this first.
 - **v3.6.3 (2026-11-29):** Argo CD adopted its own installation (`apps/argocd.yml`). Before adopting, a server-side dry run of `manifests/argocd/` under Argo CD's field manager (`argocd-controller`) showed no changes: same generations, same ConfigMap keys, and `argocd-secret` kept its data. The sync only adds Argo CD's tracking annotation to each object, which doesn't restart any pod.
 - **3.1.9 → 3.6.2 (2026-11-28), manual:**
   - The upgrade was done in one jump.
