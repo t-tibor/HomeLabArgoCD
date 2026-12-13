@@ -159,7 +159,7 @@ trivy:
       cpu: "1"
       memory: 1Gi
   # Vulnerability database volume of the Trivy server (local-path on pi5),
-  # also holding its temp files (see server.extraServerVolumes).
+  # also holding its temp files (TMPDIR, see trivy-server-env.yaml).
   storageSize: 2Gi
   server:
     resources:
@@ -184,17 +184,12 @@ trivy:
         drop:
           - ALL
     # Temp files on the database volume (SSD) instead of the chart's /tmp
-    # emptyDir. An emptyDir lives under /var/lib/kubelet, which on pi5 is on
+    # emptyDir. An emptyDir lives under /var/lib/kubelet, which on pi5 was on
     # the SD card, and every database update downloads and unpacks several
     # hundred MB there (hour-long bursts of ~2 GB of SD card writes). The
     # chart hardcodes the /tmp emptyDir, so TMPDIR (set through
-    # valuesFromConfigMap below) points Trivy at a subPath of the `data`
-    # volume instead; the kubelet creates the subfolder.
-    extraServerVolumes:
-      volumeMounts:
-        - name: data
-          mountPath: /home/scanner/tmp
-          subPath: tmp
+    # valuesFromConfigMap below) points Trivy at the database volume itself;
+    # moving the unpacked database into place is then a rename, not a copy.
   # Extra environment variables of the Trivy server (ConfigMap in
   # trivy-server-env.yaml next to this file). Only the server reads it.
   valuesFromConfigMap: trivy-server-env
