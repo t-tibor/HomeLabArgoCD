@@ -1,0 +1,16 @@
+# Temp space of the Trivy server (TMPDIR, see trivy-server-env.yaml), on the
+# SSD instead of the chart's /tmp emptyDir. local-path binds on first use, on
+# the node the server runs on (pi5, nodeSelector storage=ssd). Holds only
+# temporary files, so a dynamic volume is enough (README -> Storage).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trivy-server-tmp
+  namespace: trivy-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
