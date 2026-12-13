@@ -14,3 +14,6 @@ base_journald_max_use: 50M
 # Mount options for the root filesystem, e.g. "defaults,noatime,commit=60".
 # Empty: leave /etc/fstab's root line as it is.
 base_root_mount_opts: ""
+# Swap file path for dphys-swapfile (Raspberry Pi OS Bookworm), e.g. on an SSD
+# partition. Empty: leave it where it is.
+base_swapfile: ""

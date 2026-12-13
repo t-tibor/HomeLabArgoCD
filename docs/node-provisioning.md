@@ -5,7 +5,7 @@ Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`
 | What | Where | Applied by |
 |---|---|---|
 | Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data`, SSD mounts (pi5), SD card wear settings (Pi 4) | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
+| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data`, SSD mounts (pi5), SD card wear settings (journald, mount options, swap file, `/var/lib/kubelet` on the NVMe for pi5) | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
 | k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), per node in [host_vars/](../infra/ansible/host_vars/) | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
@@ -28,6 +28,7 @@ ansible-playbook site.yml                        # apply to both nodes
 ansible-playbook site.yml --limit pi5            # one node only
 ansible-playbook site.yml -e base_upgrade_packages=false   # skip the apt upgrade
 ```
+On the current pi5, run `move-kubelet-dir.yml` once before the first `site.yml` (see [SD card wear (pi5)](#sd-card-wear-pi5)).
 Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on.
 
 ## SD card wear (Pi 4)
@@ -129,6 +130,17 @@ pi5 was set up by hand before this existed. Ansible now manages its packages and
   ssh pi5 'sudo sh -s' < infra/scripts/collect-node-info.sh > .local/pi5-info.txt
   ```
   and run `ansible-playbook site.yml --limit pi5 --check --diff` to see the difference before applying.
+
+## SD card wear (pi5)
+
+pi5's `/var/log`, `/var/lib/rancher` (container images, k3s database) and `/data` are on the NVMe. Two things still wrote to its SD card (December 2026 measurements): the swap file (about 190 MB/day) and `/var/lib/kubelet`, where `emptyDir` volumes live (Trivy's scans and database downloads, hour-long bursts of about 2 GB). Both are moved to the k3s partition on the NVMe, set in [host_vars/pi5.yml](../infra/ansible/host_vars/pi5.yml):
+
+- **Swap file** (`base_swapfile: /var/lib/rancher/swap`): the playbook swaps the old file off, points `dphys-swapfile` at the new path, swaps on and deletes `/var/swap`. Swapping off moves what's swapped out back to RAM, so run it when pi5 has enough free memory (`free -h`: *available* well above *swap used*).
+- **`/var/lib/kubelet`**: a bind mount from `/var/lib/rancher/kubelet` (an entry in `base_mounts`). On the running pi5 it is moved once with its own playbook, because it stops k3s and **every pod on pi5 (and the Kubernetes API) for a few minutes**:
+  ```bash
+  ansible-playbook move-kubelet-dir.yml --limit pi5
+  ```
+  It asks for confirmation, stops k3s, stops all containers (`k3s-killall.sh`), copies the folder to the NVMe, keeps the old one as `/var/lib/kubelet.old-on-sd`, mounts the new one and starts k3s. When all pods are Running again, delete the old copy with `sudo rm -rf /var/lib/kubelet.old-on-sd`. Until this has run, `site.yml` stops on pi5 with a message pointing here, so it never mounts over the live folder. On a freshly installed node, `site.yml` sets up the bind mount itself.
 
 ## Changing the setup later
 

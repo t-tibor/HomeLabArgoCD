@@ -1,0 +1,110 @@
+# One-off: moves /var/lib/kubelet (emptyDir volumes, pod data) of a running
+# node from the SD card to a bind mount from the NVMe, as set in the node's
+# base_mounts (host_vars). Stops k3s and every pod on the node for a few
+# minutes. See docs/node-provisioning.md.
+#   ansible-playbook move-kubelet-dir.yml --limit pi5
+- name: Move /var/lib/kubelet
+  hosts: k3s_servers:k3s_agents
+  become: true
+  serial: 1
+  vars:
+    kubelet_dir: /var/lib/kubelet
+    kubelet_mount: "{{ base_mounts | default([]) | selectattr('path', 'equalto', kubelet_dir) | first | default({}) }}"
+    k3s_service: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"
+  tasks:
+    - name: Skip nodes without a /var/lib/kubelet mount in host_vars, or already moved
+      ansible.builtin.meta: end_host
+      when: >-
+        not kubelet_mount
+        or kubelet_dir in (ansible_facts.mounts | map(attribute='mount'))
+
+    - name: Check that the source's partition is mounted
+      ansible.builtin.assert:
+        that: kubelet_mount.src | dirname in (ansible_facts.mounts | map(attribute='mount'))
+        fail_msg: "{{ kubelet_mount.src | dirname }} must be a mounted partition first."
+
+    - name: Confirm
+      ansible.builtin.pause:
+        prompt: >-
+          This stops k3s and every pod on {{ inventory_hostname }} for a few minutes
+          {{ '(the Kubernetes API too)' if k3s_role == 'server' else '' }}.
+          Type yes to go on
+      register: kubelet_confirm
+
+    - name: Stop if not confirmed
+      ansible.builtin.fail:
+        msg: Not confirmed, nothing changed.
+      when: kubelet_confirm.user_input != 'yes'
+
+    - name: Install rsync
+      ansible.builtin.apt:
+        name: rsync
+        state: present
+
+    - name: Stop k3s
+      ansible.builtin.systemd_service:
+        name: "{{ k3s_service }}"
+        state: stopped
+
+    # Stops all containers and unmounts the volumes below /var/lib/kubelet.
+    - name: Stop all containers and unmount their volumes
+      ansible.builtin.command: /usr/local/bin/k3s-killall.sh
+      changed_when: true
+
+    - name: Check that nothing is mounted below {{ kubelet_dir }}
+      ansible.builtin.shell: |
+        set -o pipefail
+        findmnt -rn -o TARGET | grep '^{{ kubelet_dir }}/' || true
+      args:
+        executable: /bin/bash
+      register: kubelet_submounts
+      changed_when: false
+      failed_when: kubelet_submounts.stdout | length > 0
+
+    - name: Copy the folder to the NVMe
+      ansible.builtin.command: rsync -aHAX --numeric-ids --delete {{ kubelet_dir }}/ {{ kubelet_mount.src }}/  # noqa: command-instead-of-module
+      changed_when: true
+
+    - name: Keep the old folder on the SD card as a backup
+      ansible.builtin.command: mv {{ kubelet_dir }} {{ kubelet_dir }}.old-on-sd
+      changed_when: true
+
+    - name: Create the empty mount point
+      ansible.builtin.file:
+        path: "{{ kubelet_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Add the bind mount to /etc/fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^\S+\s+{{ kubelet_dir | regex_escape }}\s'
+        line: "{{ kubelet_mount.src }} {{ kubelet_dir }} none {{ kubelet_mount.opts }} 0 0"
+        backup: true
+
+    - name: Mount it
+      ansible.builtin.command: mount {{ kubelet_dir }}  # noqa: command-instead-of-module
+      changed_when: true
+
+    - name: Start k3s
+      ansible.builtin.systemd_service:
+        name: "{{ k3s_service }}"
+        state: started
+
+    - name: Wait for the node to be Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=600s
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      retries: 10
+      delay: 15
+      register: kubelet_node_ready
+      until: kubelet_node_ready.rc == 0
+
+    - name: Done
+      ansible.builtin.debug:
+        msg: >-
+          {{ kubelet_dir }} is now on {{ kubelet_mount.src }}. When all pods are
+          Running again, delete the old copy: sudo rm -rf {{ kubelet_dir }}.old-on-sd
