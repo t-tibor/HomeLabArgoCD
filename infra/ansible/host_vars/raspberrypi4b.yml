@@ -6,3 +6,8 @@ k3s_node_labels:
 
 # The BME280 temperature sensor is on the I2C bus.
 base_i2c: true
+
+# SD card wear (measured December 2026: about 2.5 GB/day in ~10 KiB writes,
+# journald the biggest writer). See docs/node-provisioning.md.
+base_journald_volatile: true
+base_root_mount_opts: defaults,noatime,commit=60

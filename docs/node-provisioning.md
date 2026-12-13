@@ -5,7 +5,7 @@ Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`
 | What | Where | Applied by |
 |---|---|---|
 | Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data`, SSD mounts (pi5) | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
+| OS packages and updates, memory cgroup, I2C (Pi 4, BME280), `/data`, SSD mounts (pi5), SD card wear settings (Pi 4) | [infra/ansible/roles/base](../infra/ansible/roles/base/) | Ansible, from your laptop |
 | k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), per node in [host_vars/](../infra/ansible/host_vars/) | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
@@ -29,6 +29,18 @@ ansible-playbook site.yml --limit pi5            # one node only
 ansible-playbook site.yml -e base_upgrade_packages=false   # skip the apt upgrade
 ```
 Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on.
+
+## SD card wear (Pi 4)
+
+Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [measure-sd-writes.sh](../infra/scripts/measure-sd-writes.sh) for which process and folder writes): the Pi 4 wrote about 2.5 GB/day to its SD card, in many small writes (about 10 KiB each), which wear SD cards the most. The biggest writers were journald, container logs (Argo CD, Headlamp) and Immich's Valkey snapshots. Set in [host_vars/raspberrypi4b.yml](../infra/ansible/host_vars/raspberrypi4b.yml):
+
+- **Journal in RAM** (`base_journald_volatile`): `Storage=volatile`, capped at 50 MB. System logs from before a reboot or crash are gone; container logs (`kubectl logs`) are not affected.
+- **`commit=60,noatime` on the root filesystem** (`base_root_mount_opts`): ext4 collects writes for 60 s instead of 5 s. A power cut loses at most the last minute of writes; the filesystem itself stays consistent. A clean reboot loses nothing.
+
+The app side (Valkey without snapshots, quieter Argo CD and Headlamp logs) is in the apps' values. To measure again:
+```bash
+ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
+```
 
 ## One-time setup on the laptop
 

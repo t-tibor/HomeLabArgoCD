@@ -7,3 +7,10 @@ base_i2c: false
 # pi5: [{path: /data, src: UUID=..., fstype: ext4, opts: defaults,noatime}].
 # The partitions must exist already; this doesn't create or format them.
 base_mounts: []
+# Keep the systemd journal in RAM only (lost on reboot), capped at
+# base_journald_max_use, to spare the SD card.
+base_journald_volatile: false
+base_journald_max_use: 50M
+# Mount options for the root filesystem, e.g. "defaults,noatime,commit=60".
+# Empty: leave /etc/fstab's root line as it is.
+base_root_mount_opts: ""

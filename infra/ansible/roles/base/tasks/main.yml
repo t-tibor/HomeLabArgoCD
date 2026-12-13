@@ -56,6 +56,49 @@
   changed_when: true
   notify: Reboot
 
+# SD card wear: fewer, larger writes. commit=N lets ext4 collect writes for
+# N seconds instead of 5 (a power cut loses at most that much); noatime skips
+# a write on every read. Programs that fsync still write immediately.
+- name: Set the root filesystem's mount options
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^(\S+\s+/\s+ext4\s+)\S+(\s.*)$'
+    line: '\g<1>{{ base_root_mount_opts }}\g<2>'
+    backrefs: true
+    backup: true
+  when: base_root_mount_opts | length > 0
+  notify: Remount root
+
+# SD card wear: journald was the single biggest writer on the Pi 4.
+- name: Create the journald drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the journal in RAM
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/50-volatile.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/base). Logs are lost on reboot.
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse={{ base_journald_max_use }}
+    owner: root
+    group: root
+    mode: "0644"
+  when: base_journald_volatile
+  notify: Restart journald
+
+- name: Keep the journal on disk
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d/50-volatile.conf
+    state: absent
+  when: not base_journald_volatile
+  notify: Restart journald
+
 - name: Keep the extra filesystems in /etc/fstab
   ansible.builtin.lineinfile:
     path: /etc/fstab
