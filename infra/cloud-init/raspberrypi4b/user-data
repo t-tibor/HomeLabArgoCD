@@ -12,8 +12,8 @@ manage_etc_hosts: true
 timezone: Europe/Budapest
 
 users:
-  # Must match ansible_user in infra/ansible/inventory.yml.
-  - name: homelab
+  # Must match ansible_user in infra/ansible/group_vars/all.yml.
+  - name: pi
     groups: users,adm,sudo,gpio,i2c,dialout
     shell: /bin/bash
     lock_passwd: true

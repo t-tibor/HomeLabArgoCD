@@ -74,7 +74,7 @@ ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
    pip install -r infra/ansible/requirements.txt
    ```
    `kubectl` must be installed and pointing at this cluster.
-2. Put your SSH **public** key into [user-data](../infra/cloud-init/raspberrypi4b/user-data) in place of `REPLACE_WITH_YOUR_PUBLIC_KEY`, and commit it (a public key is not a secret). If you want another username than `homelab`, change it there and `ansible_user` in [inventory.yml](../infra/ansible/inventory.yml).
+2. Put your SSH **public** key into [user-data](../infra/cloud-init/raspberrypi4b/user-data) in place of `REPLACE_WITH_YOUR_PUBLIC_KEY`, and commit it (a public key is not a secret). Both nodes use the user `pi`; to use another one, change it there and `ansible_user` in [group_vars/all.yml](../infra/ansible/group_vars/all.yml).
 3. Copy the join token from the current Pi 4, and check the server URL:
    ```bash
    mkdir -p .local
@@ -117,12 +117,12 @@ ssh raspberrypi4b sudo poweroff
 **6. Boot the Pi 4** with the new card and the Zigbee adapter plugged in. After a couple of minutes:
 ```bash
 ssh-keygen -R raspberrypi4b.local   # the host key is new
-ssh homelab@raspberrypi4b.local true
+ssh pi@raspberrypi4b.local true
 ```
 
 **7. Restore the data before k3s is installed,** so zigbee2mqtt finds its database the moment it's scheduled (otherwise it starts with an empty folder):
 ```bash
-cat .local/pi4-backup-*.tgz | ssh homelab@raspberrypi4b.local 'sudo tar -C / -xzf - data'
+cat .local/pi4-backup-*.tgz | ssh pi@raspberrypi4b.local 'sudo tar -C / -xzf - data'
 ```
 
 **8. Run the playbook on the Pi 4 only.** It reboots the Pi once (memory cgroup, I2C, `/var/log` on a RAM disk), installs the k3s agent, waits until the node is `Ready` and labels it. Keep `--limit`: without it the playbook also runs on pi5 (package upgrades, swap move, k3s restart on the control plane) in the middle of the move.
@@ -135,7 +135,7 @@ ansible-playbook site.yml --limit raspberrypi4b
 ```bash
 kubectl get nodes -L hw,storage                       # both Ready, same version, hw=zigbee-bridge on the Pi 4
 kubectl -n smart-home get pods -o wide | grep zigbee  # Running on raspberrypi4b
-ssh homelab@raspberrypi4b.local sudo i2cdetect -y 1   # BME280 at 76 or 77
+ssh pi@raspberrypi4b.local sudo i2cdetect -y 1   # BME280 at 76 or 77
 df -h /
 ```
 In the zigbee2mqtt frontend, the devices should be listed and report again. The new Node object is schedulable; the cordon from step 3 was on the old one.

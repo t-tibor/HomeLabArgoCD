@@ -1,3 +1,4 @@
-# Default SSH user. Created on first boot by infra/cloud-init/<node>/user-data;
-# override per node in host_vars if a node was set up differently.
-ansible_user: homelab
+# SSH user on both nodes: `pi`. On the Pi 4 it is created on first boot by
+# infra/cloud-init/raspberrypi4b/user-data; pi5 was set up by hand with it.
+# Override per node in host_vars if a node is set up differently.
+ansible_user: pi
