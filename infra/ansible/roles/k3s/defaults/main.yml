@@ -8,7 +8,8 @@ k3s_plans_file: "{{ k3s_repo_root }}/manifests/system-upgrade-controller/plans.y
 # The agent join token: never committed. Copy it into this gitignored file
 # (see docs/node-provisioning.md). Not needed for servers.
 k3s_token_file: "{{ k3s_repo_root }}/.local/k3s-token"
-# Server an agent joins, e.g. https://pi5.local:6443 (set in group_vars).
+# Server an agent joins, e.g. https://pi5:6443 (set in group_vars). Not a
+# .local name: k3s can't resolve mDNS.
 k3s_server_url: ""
 # Labels for this node, e.g. {hw: zigbee-bridge} (set in host_vars).
 k3s_node_labels: {}

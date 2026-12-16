@@ -65,6 +65,15 @@
       no_log: true
       when: k3s_role == 'agent'
 
+    # Fail early with a clear message instead of an agent that never joins:
+    # the node itself must resolve and reach the server (k3s can't use mDNS).
+    - name: Check that the node reaches the k3s server
+      ansible.builtin.wait_for:
+        host: "{{ k3s_server_url | urlsplit('hostname') }}"
+        port: "{{ k3s_server_url | urlsplit('port') | default(6443, true) }}"
+        timeout: 10
+      when: k3s_role == 'agent'
+
     - name: Download the install script of this k3s version
       ansible.builtin.get_url:
         url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"

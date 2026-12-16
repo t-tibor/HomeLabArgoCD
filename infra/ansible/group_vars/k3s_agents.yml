@@ -1,4 +1,8 @@
 k3s_role: agent
 # The k3s server the agents join. Must match K3S_URL in
 # /etc/systemd/system/k3s-agent.service.env on the current Pi 4.
-k3s_server_url: https://pi5.local:6443
+# Not a .local name: k3s can't resolve mDNS names
+# (https://github.com/k3s-io/k3s/issues/2085). The new node has to resolve this
+# name itself (router DNS); the k3s role checks that before installing. If it
+# can't, use pi5's IP (192.168.1.107, with a DHCP reservation).
+k3s_server_url: https://pi5:6443

@@ -33,7 +33,7 @@ ansible-playbook site.yml --limit pi5            # one node only
 ansible-playbook site.yml -e common_upgrade_packages=false   # skip the apt upgrade
 ```
 On the current pi5, run `move-kubelet-dir.yml` once before the first `site.yml` (see [SD card wear (pi5)](#sd-card-wear-pi5)).
-Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on.
+Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on, or (Pi 4) when `/var/log` is first put on a RAM disk.
 
 ## SD card wear (Pi 4)
 
@@ -64,7 +64,7 @@ ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
    ssh raspberrypi4b "sudo sh -c '. /etc/systemd/system/k3s-agent.service.env && echo \$K3S_TOKEN'" > .local/k3s-token
    ssh raspberrypi4b sudo grep K3S_URL /etc/systemd/system/k3s-agent.service.env
    ```
-   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml). If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
+   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml) (currently `https://pi5:6443`). Don't use a `.local` name there: k3s can't resolve mDNS names ([k3s#2085](https://github.com/k3s-io/k3s/issues/2085)). The new node must resolve the name on its own (router DNS), because cloud-init rewrites `/etc/hosts` and drops any entry added by hand; check with `ssh raspberrypi4b 'grep pi5 /etc/hosts'`, and if it is there, use pi5's IP instead. The playbook checks that the node reaches the server before installing k3s. If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
 
 ## Moving the Pi 4 to a new SD card
 
@@ -108,10 +108,10 @@ ssh homelab@raspberrypi4b.local true
 cat .local/pi4-backup-*.tgz | ssh homelab@raspberrypi4b.local 'sudo tar -C / -xzf - data'
 ```
 
-**8. Run the playbook.** It reboots the Pi once (memory cgroup, I2C), installs the k3s agent, waits until the node is `Ready` and labels it:
+**8. Run the playbook on the Pi 4 only.** It reboots the Pi once (memory cgroup, I2C, `/var/log` on a RAM disk), installs the k3s agent, waits until the node is `Ready` and labels it. Keep `--limit`: without it the playbook also runs on pi5 (package upgrades, swap move, k3s restart on the control plane) in the middle of the move.
 ```bash
 cd infra/ansible
-ansible-playbook site.yml
+ansible-playbook site.yml --limit raspberrypi4b
 ```
 
 **9. Check:**
@@ -130,7 +130,7 @@ In the zigbee2mqtt frontend, the devices should be listed and report again. The 
 pi5 was set up by hand before this existed. Ansible now manages its packages and k3s config, but:
 - **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with a cloud-init file for it and mounting the SSD at `/data`.
 - Its settings ([host_vars/pi5.yml](../infra/ansible/host_vars/pi5.yml) for k3s, [roles/pi5](../infra/ansible/roles/pi5/defaults/main.yml) for the mounts) were taken from the node in December 2026: SSH user `pi`, `config.yaml` with only `disable: [local-storage]`, and the three NVMe partitions in `/etc/fstab` (`/var/log`, `/var/lib/rancher`, `/data`). The first run adds `node-label: [storage=ssd]` to `config.yaml`, which restarts k3s once (the label is already on the node, so nothing else changes).
-- Not managed by Ansible (yet): Raspberry Pi OS Bookworm itself (the Pi 4 gets Trixie on reinstall), the 512 MB swap file (`dphys-swapfile`), and a **PostgreSQL server installed directly on pi5** (`postgresql.service`, outside the cluster). Check whether it's still used before a reinstall.
+- Not managed by Ansible (yet): Raspberry Pi OS Bookworm itself (the Pi 4 gets Trixie on reinstall), the size of the 512 MB swap file (`dphys-swapfile`; only its location is, see [SD card wear (pi5)](#sd-card-wear-pi5)), and a **PostgreSQL server installed directly on pi5** (`postgresql.service`, outside the cluster). Check whether it's still used before a reinstall.
 - `host_vars` must hold **every** setting of pi5's `config.yaml`, or a run removes it. Before changing k3s settings by hand there, or after a while, compare again with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
   ```bash
   ssh pi5 'sudo sh -s' < infra/scripts/collect-node-info.sh > .local/pi5-info.txt
