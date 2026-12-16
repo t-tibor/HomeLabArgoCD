@@ -11,18 +11,19 @@
 #   i2c_sensor_host    sensors on the I2C bus (BME280)
 #   zigbee_bridge      the Zigbee USB adapter (label hw=zigbee-bridge)
 #   ssd_storage_node   NVMe SSD for k3s, logs, /data (label storage=ssd)
-#   ssd_swapper        swap file on the SSD
+#   ssd_swapper        swap partition on the SSD
 #   k3s_node           k3s server or agent (from the inventory group): install,
 #                      config.yaml, and the labels and k3s settings of the
 #                      roles above. Keep it last.
 
 # The control plane first, so the agent joins a running server.
-- name: Pi 5 (k3s server, NVMe SSD)
+- name: Pi 5 (k3s server, NVMe SSD, logs in RAM)
   hosts: pi5
   become: true
   roles:
     - base_node
     - ssd_storage_node
+    - ram_logging_node
     - ssd_swapper
     - k3s_node
 

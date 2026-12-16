@@ -1,44 +1,90 @@
-# Swap file location (dphys-swapfile, Raspberry Pi OS Bookworm). Moving it off
-# the SD card: swap off the old file, point the config at the new path, set it
-# up and swap on, then delete the old file.
-- name: Check for dphys-swapfile
-  ansible.builtin.stat:
-    path: /etc/dphys-swapfile
-  register: ssd_swapper_dphys
+# Swap on an SSD partition, by UUID in /etc/fstab. Once it is on, Raspberry Pi
+# OS's swap file (dphys-swapfile) is turned off and deleted from the SD card, so
+# swapped-out memory always has somewhere to go.
+- name: Check that the swap partition is set
+  ansible.builtin.assert:
+    that:
+      - ssd_swapper_partition | length > 0
+      - "'REPLACE' not in ssd_swapper_partition"
+    fail_msg: >-
+      Set ssd_swapper_partition (the swap partition's UUID) for
+      {{ inventory_hostname }} in host_vars/{{ inventory_hostname }}.yml.
 
-- name: Move the swap file
+- name: Check that the swap partition exists
+  ansible.builtin.stat:
+    path: /dev/disk/by-uuid/{{ ssd_swapper_partition }}
+  register: ssd_swapper_device
+  failed_when: not ssd_swapper_device.stat.exists
+
+- name: Read the swap partition's type
+  ansible.builtin.command: blkid -s TYPE -o value /dev/disk/by-uuid/{{ ssd_swapper_partition }}
+  register: ssd_swapper_type
+  changed_when: false
+  check_mode: false
+
+# Formatting is left to a person (it erases the partition). A partition that's
+# still mounted (e.g. the old /var/log before the RAM-logging reboot) is
+# skipped for now; an unmounted one that isn't swap yet stops the play.
+- name: Check that the swap partition is formatted as swap
+  ansible.builtin.fail:
+    msg: >-
+      The partition UUID={{ ssd_swapper_partition }} is {{ ssd_swapper_type.stdout }},
+      not swap. Format it with mkswap, keeping its UUID, see
+      docs/node-provisioning.md → SD card wear (pi5).
   when:
-    - ssd_swapper_path | length > 0
-    - ssd_swapper_dphys.stat.exists
+    - ssd_swapper_type.stdout != 'swap'
+    - ssd_swapper_partition not in (ansible_facts.mounts | map(attribute='uuid') | list)
+
+- name: Note that swap waits for the partition to be free
+  ansible.builtin.debug:
+    msg: >-
+      UUID={{ ssd_swapper_partition }} is still mounted; swap is set up on a
+      later run, after it is unmounted and formatted as swap.
+  when:
+    - ssd_swapper_type.stdout != 'swap'
+    - ssd_swapper_partition in (ansible_facts.mounts | map(attribute='uuid') | list)
+
+- name: Set up swap on the partition
+  when: ssd_swapper_type.stdout == 'swap'
   block:
-    - name: Read the swap file path
+    - name: Keep the swap partition in /etc/fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^UUID={{ ssd_swapper_partition }}\s'
+        line: UUID={{ ssd_swapper_partition }} none swap sw 0 0
+        backup: true
+
+    - name: Turn on the swap partition
       ansible.builtin.shell: |
         set -o pipefail
-        { grep -E '^CONF_SWAPFILE=' /etc/dphys-swapfile || echo CONF_SWAPFILE=/var/swap; } | tail -1 | cut -d= -f2
+        dev=$(readlink -f /dev/disk/by-uuid/{{ ssd_swapper_partition }})
+        if ! swapon --show=NAME --noheadings | grep -qx "$dev"; then swapon "$dev" && echo enabled; fi
       args:
         executable: /bin/bash
-      register: ssd_swapper_current
-      changed_when: false
-      check_mode: false
+      register: ssd_swapper_on
+      changed_when: "'enabled' in ssd_swapper_on.stdout"
 
-    - name: Swap off the old file
-      ansible.builtin.command: dphys-swapfile swapoff
-      when: ssd_swapper_current.stdout != ssd_swapper_path
-      changed_when: true
-
-    - name: Point dphys-swapfile at the new path
-      ansible.builtin.lineinfile:
+    - name: Check for dphys-swapfile
+      ansible.builtin.stat:
         path: /etc/dphys-swapfile
-        regexp: '^#?\s*CONF_SWAPFILE='
-        line: CONF_SWAPFILE={{ ssd_swapper_path }}
+      register: ssd_swapper_dphys
 
-    - name: Create and enable the new swap file
-      ansible.builtin.shell: dphys-swapfile setup && dphys-swapfile swapon
-      when: ssd_swapper_current.stdout != ssd_swapper_path
-      changed_when: true
+    - name: Turn off the swap file
+      when: ssd_swapper_dphys.stat.exists
+      block:
+        - name: Swap off the swap file and delete it
+          # swapoff moves what's swapped out back to RAM; uninstall deletes the file.
+          ansible.builtin.shell: |
+            set -o pipefail
+            f=$( { grep -E '^CONF_SWAPFILE=' /etc/dphys-swapfile || echo CONF_SWAPFILE=/var/swap; } | tail -1 | cut -d= -f2)
+            if [ -e "$f" ]; then dphys-swapfile swapoff && dphys-swapfile uninstall && echo removed; fi
+          args:
+            executable: /bin/bash
+          register: ssd_swapper_file
+          changed_when: "'removed' in ssd_swapper_file.stdout"
 
-    - name: Delete the old swap file
-      ansible.builtin.file:
-        path: "{{ ssd_swapper_current.stdout }}"
-        state: absent
-      when: ssd_swapper_current.stdout != ssd_swapper_path
+        - name: Keep dphys-swapfile from creating it again
+          ansible.builtin.systemd_service:
+            name: dphys-swapfile
+            enabled: false
+            state: stopped

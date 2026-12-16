@@ -1,3 +1,3 @@
-# The swap file is on the SSD, so the SSD's partitions must be mounted first.
+# Swap only needs the SSD, not k3s or any mounted filesystem.
 dependencies:
-  - role: ssd_storage_node
+  - role: base_node

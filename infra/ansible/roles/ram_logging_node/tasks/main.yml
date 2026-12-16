@@ -50,6 +50,9 @@
       f /var/log/wtmp 0664 root utmp -
       f /var/log/btmp 0660 root utmp -
       f /var/log/lastlog 0664 root utmp -
+      {% for line in ram_logging_node_extra_tmpfiles %}
+      {{ line }}
+      {% endfor %}
     owner: root
     group: root
     mode: "0644"

@@ -1,4 +1,6 @@
-# A node that swaps to its SSD instead of the SD card, where the swap file
-# wrote ~190 MB/day on pi5. Only the location is managed (dphys-swapfile,
-# Raspberry Pi OS Bookworm), not the size. Set to "" to leave swap alone.
-ssd_swapper_path: /var/lib/rancher/swap
+# A node that swaps to a partition on its SSD instead of a file on the SD card,
+# where the swap file wrote ~455 MB/day on pi5. The partition belongs to one
+# node's disk, so set its UUID in host_vars/<node>.yml (pi5's is in
+# host_vars/pi5.yml). It must exist and be formatted as swap already (see
+# docs/node-provisioning.md → SD card wear (pi5)); this doesn't create it.
+ssd_swapper_partition: ""
