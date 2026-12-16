@@ -1,20 +1,13 @@
+# Node-specific OS settings are in roles/pi4/defaults/main.yml; this file
+# holds what the shared k3s role needs for this node.
+
 # Node labels, applied when the node registers with the cluster (k3s
 # `node-label`) and re-applied with kubectl on every playbook run.
 # A node can only have one value per key; `hw` is used for the Zigbee adapter.
 k3s_node_labels:
   hw: zigbee-bridge
 
-# The BME280 temperature sensor is on the I2C bus.
-base_i2c: true
-
-# SD card wear (measured December 2026: about 2.5 GB/day in ~10 KiB writes,
-# journald the biggest writer). See docs/node-provisioning.md.
-base_journald_volatile: true
-base_root_mount_opts: defaults,noatime,lazytime,commit=60
-# All of /var/log in RAM (pod logs included); lost on reboot.
-base_var_log_tmpfs_size: 128M
-
-# Pod log rotation small enough to fit the /var/log RAM disk: at most
+# Pod log rotation small enough for the /var/log RAM disk (pi4 role): at most
 # 2 x 1 MiB per container (default 5 x 10 MiB). Fresh logs of a failing pod
 # are still there; older history isn't kept.
 k3s_config:

@@ -1,0 +1,5 @@
+# Notified by the common and node roles; flushed by the k3s role before it
+# installs k3s, so a new node reboots once at most.
+- name: Reboot
+  ansible.builtin.reboot:
+    reboot_timeout: 600

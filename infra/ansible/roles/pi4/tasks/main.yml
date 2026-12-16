@@ -1,0 +1,88 @@
+# Pi 4 only. Uses the Reboot handler of the common role; the k3s role reboots
+# before installing k3s if any of this needs it.
+
+# The BME280 temperature sensor is on the I2C bus.
+- name: Install i2c-tools
+  ansible.builtin.apt:
+    name: i2c-tools # i2cdetect, to check the sensor
+    state: present
+
+- name: Check whether I2C is enabled
+  ansible.builtin.command: raspi-config nonint get_i2c
+  register: pi4_i2c
+  changed_when: false
+  check_mode: false
+
+- name: Enable I2C
+  ansible.builtin.command: raspi-config nonint do_i2c 0
+  when: pi4_i2c.stdout | trim != '0'
+  changed_when: true
+  notify: Reboot
+
+# --- SD card wear ---------------------------------------------------------
+
+# Fewer, larger writes. Programs that fsync still write immediately.
+- name: Set the root filesystem's mount options
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^(\S+\s+/\s+ext4\s+)\S+(\s.*)$'
+    line: '\g<1>{{ pi4_root_mount_opts }}\g<2>'
+    backrefs: true
+    backup: true
+  notify: Remount root
+
+# journald keeps its own log; rsyslog would write every line a second time to
+# /var/log/syslog. Raspberry Pi OS Lite (Trixie) doesn't install it.
+- name: Remove rsyslog
+  ansible.builtin.apt:
+    name: rsyslog
+    state: absent
+
+# Journal in RAM with its own size budget, separate from /var/log below.
+- name: Create the journald drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the journal in RAM
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/50-volatile.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/pi4). Logs are lost on reboot.
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse={{ pi4_journald_max_use }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+# All log files in RAM (like DietPi-RAMlog, without its hourly wiping). Takes
+# effect at the next boot: mounting it on a running system would hide files
+# that programs still write to, so this reboots (before k3s on a new node).
+- name: Keep /var/log on a RAM disk
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+/var/log\s'
+    line: tmpfs /var/log tmpfs size={{ pi4_var_log_tmpfs_size }},mode=0755,noatime,lazytime,nodev,nosuid 0 0
+    backup: true
+  notify: Reboot
+
+# An empty /var/log after every boot: recreate what programs expect to exist.
+- name: Recreate the log folders at boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/var-log-tmpfs.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/pi4): /var/log is a tmpfs.
+      d /var/log/apt 0755 root root -
+      d /var/log/private 0700 root root -
+      d /var/log/unattended-upgrades 0755 root adm -
+      f /var/log/wtmp 0664 root utmp -
+      f /var/log/btmp 0660 root utmp -
+      f /var/log/lastlog 0664 root utmp -
+    owner: root
+    group: root
+    mode: "0644"

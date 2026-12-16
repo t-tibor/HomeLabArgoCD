@@ -1,6 +1,9 @@
 # pi5 was set up by hand with the default user `pi`.
 ansible_user: pi
 
+# Node-specific OS settings are in roles/pi5/defaults/main.yml; this file
+# holds what the shared k3s role needs for this node.
+
 k3s_node_labels:
   storage: ssd
 
@@ -10,28 +13,3 @@ k3s_node_labels:
 k3s_config:
   disable:
     - local-storage
-
-# The NVMe SSD's partitions (system on the SD card). commit=600 batches writes.
-base_mounts:
-  - path: /var/log
-    src: UUID=1186a1ae-76f2-4c07-8951-f24567c2b1fe
-    fstype: ext4
-    opts: defaults,noatime,commit=600
-  - path: /var/lib/rancher
-    src: UUID=e2504577-4fef-4911-855a-00c8f356d020
-    fstype: ext4
-    opts: defaults,noatime,commit=600
-  - path: /data
-    src: UUID=29a49517-2bb1-4b0e-a3b5-25e0cad29131
-    fstype: ext4
-    opts: defaults,noatime,commit=600
-  # The kubelet's folder (emptyDir volumes, pod data) on the NVMe, as a bind
-  # mount from the k3s partition. Moved once with move-kubelet-dir.yml.
-  - path: /var/lib/kubelet
-    src: /var/lib/rancher/kubelet
-    fstype: none
-    opts: bind,x-systemd.requires-mounts-for=/var/lib/rancher
-    passno: 0
-
-# Swap file on the NVMe instead of the SD card (it wrote ~190 MB/day).
-base_swapfile: /var/lib/rancher/swap

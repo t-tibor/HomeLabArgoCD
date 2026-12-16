@@ -8,6 +8,19 @@
       - k3s_role == 'server' or k3s_server_url is match('https://')
     fail_msg: Set k3s_role to server or agent, and k3s_server_url for agents.
 
+# The common and node roles may have asked for a reboot (memory cgroup, I2C,
+# /var/log on a RAM disk). Do it now, before k3s starts, so a new node
+# reboots at most once.
+- name: Reboot now if needed
+  ansible.builtin.meta: flush_handlers
+
+- name: Check that the memory cgroup controller is available
+  ansible.builtin.command: cat /sys/fs/cgroup/cgroup.controllers
+  register: k3s_cgroups
+  changed_when: false
+  check_mode: false
+  failed_when: "'memory' not in k3s_cgroups.stdout.split()"
+
 - name: Set the service name
   ansible.builtin.set_fact:
     k3s_service: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"

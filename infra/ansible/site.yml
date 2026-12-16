@@ -1,22 +1,28 @@
-# Sets up the cluster's Raspberry Pis. Run from infra/ansible/:
-#   ansible-playbook site.yml                 # all nodes
-#   ansible-playbook site.yml --limit pi5     # one node
+# Sets up the cluster's Raspberry Pis, one play per node. Run from
+# infra/ansible/:
+#   ansible-playbook site.yml                          # both nodes
+#   ansible-playbook site.yml --limit raspberrypi4b    # one node
 # Safe to run again; it only changes what differs. See docs/node-provisioning.md.
-- name: Base OS
-  hosts: k3s_servers:k3s_agents
-  become: true
-  roles:
-    - base
+#
+# Roles:
+#   common  what every node needs (packages, memory cgroup, /data)
+#   pi5     pi5 only: NVMe mounts, swap file on the NVMe
+#   pi4     Pi 4 only: I2C for the BME280, SD card wear (logs in RAM, mount options)
+#   k3s     k3s server or agent install, config.yaml, node labels (shared)
 
-# Servers first, so agents join a running control plane.
-- name: K3s servers
-  hosts: k3s_servers
+# The control plane first, so the agent joins a running server.
+- name: Pi 5 (k3s server, NVMe SSD)
+  hosts: pi5
   become: true
   roles:
+    - common
+    - pi5
     - k3s
 
-- name: K3s agents
-  hosts: k3s_agents
+- name: Pi 4 (k3s agent, Zigbee adapter, BME280)
+  hosts: raspberrypi4b
   become: true
   roles:
+    - common
+    - pi4
     - k3s

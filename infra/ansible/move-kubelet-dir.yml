@@ -1,18 +1,19 @@
 # One-off: moves /var/lib/kubelet (emptyDir volumes, pod data) of a running
-# node from the SD card to a bind mount from the NVMe, as set in the node's
-# base_mounts (host_vars). Stops k3s and every pod on the node for a few
+# node from the SD card to a bind mount from the NVMe, as set in pi5_mounts
+# (roles/pi5/defaults/main.yml). Stops k3s and every pod on the node for a few
 # minutes. See docs/node-provisioning.md.
-#   ansible-playbook move-kubelet-dir.yml --limit pi5
+#   ansible-playbook move-kubelet-dir.yml
 - name: Move /var/lib/kubelet
-  hosts: k3s_servers:k3s_agents
+  hosts: pi5
   become: true
-  serial: 1
+  vars_files:
+    - roles/pi5/defaults/main.yml
   vars:
     kubelet_dir: /var/lib/kubelet
-    kubelet_mount: "{{ base_mounts | default([]) | selectattr('path', 'equalto', kubelet_dir) | first | default({}) }}"
+    kubelet_mount: "{{ pi5_mounts | selectattr('path', 'equalto', kubelet_dir) | first | default({}) }}"
     k3s_service: "{{ 'k3s' if k3s_role == 'server' else 'k3s-agent' }}"
   tasks:
-    - name: Skip nodes without a /var/lib/kubelet mount in host_vars, or already moved
+    - name: Skip if there is no /var/lib/kubelet mount in pi5_mounts, or it is already moved
       ansible.builtin.meta: end_host
       when: >-
         not kubelet_mount

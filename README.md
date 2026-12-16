@@ -34,7 +34,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
-- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook (OS settings, k3s install and config, node labels) for both nodes that you run from a laptop. See [docs/node-provisioning.md](docs/node-provisioning.md).
+- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook that you run from a laptop, with a shared `common` role, one role per node (`pi5`, `pi4`) and a shared `k3s` role (install, config, node labels). See [docs/node-provisioning.md](docs/node-provisioning.md).
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 

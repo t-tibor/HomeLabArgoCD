@@ -1,0 +1,12 @@
+# Pi 4 (raspberrypi4b): k3s agent with the Zigbee adapter and the BME280
+# sensor, everything on the SD card. Most settings spare the SD card; see
+# docs/node-provisioning.md → SD card wear (Pi 4).
+
+# The journal in RAM only (/run/log/journal), capped at this size.
+pi4_journald_max_use: 50M
+# Root filesystem mount options: fewer, larger writes. commit=60 loses at most
+# the last minute of writes on a power cut.
+pi4_root_mount_opts: defaults,noatime,lazytime,commit=60
+# All of /var/log on a RAM disk of this size (like DietPi-RAMlog). Pod logs
+# are capped with kubelet-arg in host_vars/raspberrypi4b.yml so they fit.
+pi4_var_log_tmpfs_size: 128M
