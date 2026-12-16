@@ -1,4 +1,4 @@
-# The NVMe partitions and the kubelet bind mount. Runs before the k3s_node
+# The NVMe partitions. Runs before the k3s_node
 # role, so k3s finds its folders mounted.
 
 - name: Check that the node's partitions are set
@@ -7,8 +7,8 @@
     fail_msg: Set ssd_storage_node_mounts for {{ inventory_hostname }} in host_vars/{{ inventory_hostname }}.yml.
 
 # Mounting over a folder that already has content would hide it from running
-# programs (e.g. /var/lib/kubelet on a running node). Such a move needs its own
-# procedure (move-kubelet-dir.yml); stop before touching fstab.
+# programs. Moving a live folder needs its own procedure; stop before touching
+# fstab.
 - name: Check that unmounted targets are empty
   ansible.builtin.command: find {{ item.path }} -mindepth 1 -maxdepth 1 -print -quit
   register: ssd_storage_node_mount_targets
@@ -23,9 +23,8 @@
 - name: Refuse to mount over existing content
   ansible.builtin.fail:
     msg: >-
-      {{ item.item.path }} is not mounted yet but has content. Move it first
-      (for /var/lib/kubelet: ansible-playbook move-kubelet-dir.yml), see
-      docs/node-provisioning.md.
+      {{ item.item.path }} is not mounted yet but has content. Move its
+      content to the partition first.
   loop: "{{ ssd_storage_node_mount_targets.results }}"
   loop_control:
     label: "{{ item.item.path }}"
@@ -56,12 +55,9 @@
   when: item.path not in (ansible_facts.mounts | map(attribute='mount'))
 
 - name: Mount the NVMe filesystems
-  # In fstab order, so a bind mount's source (e.g. on /var/lib/rancher) is
-  # created on the mounted partition. ansible.posix.mount would add a
-  # collection dependency; fstab is handled above.
-  ansible.builtin.shell: >-  # noqa: command-instead-of-module
-    {% if 'bind' in (item.opts | default('')).split(',') %}mkdir -p {{ item.src }} && {% endif %}
-    mount {{ item.path }}
+  # In fstab order. ansible.posix.mount would add a collection dependency;
+  # fstab is handled above.
+  ansible.builtin.command: mount {{ item.path }}  # noqa: command-instead-of-module
   loop: "{{ ssd_storage_node_mounts }}"
   loop_control:
     label: "{{ item.path }}"

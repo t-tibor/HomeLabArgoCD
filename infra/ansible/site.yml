@@ -10,7 +10,7 @@
 #   ram_logging_node   journal and all of /var/log in RAM, small pod logs
 #   i2c_sensor_host    sensors on the I2C bus (BME280)
 #   zigbee_bridge      the Zigbee USB adapter (label hw=zigbee-bridge)
-#   ssd_storage_node   NVMe SSD for k3s, kubelet, logs, /data (label storage=ssd)
+#   ssd_storage_node   NVMe SSD for k3s, logs, /data (label storage=ssd)
 #   ssd_swapper        swap file on the SSD
 #   k3s_node           k3s server or agent (from the inventory group): install,
 #                      config.yaml, and the labels and k3s settings of the

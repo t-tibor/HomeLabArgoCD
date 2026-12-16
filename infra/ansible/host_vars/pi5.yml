@@ -17,11 +17,3 @@ ssd_storage_node_mounts:
     src: UUID=29a49517-2bb1-4b0e-a3b5-25e0cad29131
     fstype: ext4
     opts: defaults,noatime,commit=600
-  # The kubelet's folder (emptyDir volumes, pod data) on the NVMe, as a bind
-  # mount from the k3s partition. On the running node, moved once with
-  # move-kubelet-dir.yml.
-  - path: /var/lib/kubelet
-    src: /var/lib/rancher/kubelet
-    fstype: none
-    opts: bind,x-systemd.requires-mounts-for=/var/lib/rancher
-    passno: 0

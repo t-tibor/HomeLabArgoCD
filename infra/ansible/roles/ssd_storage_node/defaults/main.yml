@@ -1,5 +1,5 @@
-# A node with an NVMe SSD for its data: k3s (images, database), the
-# kubelet's folder, logs and /data (local-path volumes) live on it, the OS stays
+# A node with an NVMe SSD for its data: k3s (images, database), logs and
+# /data (local-path volumes) live on it, the OS stays
 # on the SD card. Apps with large or important data are pinned to it with the
 # storage=ssd label. See docs/node-provisioning.md → SD card wear (pi5).
 ssd_storage_node_k3s_node_labels:
