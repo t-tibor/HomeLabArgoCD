@@ -33,10 +33,12 @@ Always do the dry run first when pi5 is involved: a changed `config.yaml` restar
 
 ## SD card wear (Pi 4)
 
-Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [measure-sd-writes.sh](../infra/scripts/measure-sd-writes.sh) for which process and folder writes): the Pi 4 wrote about 2.5 GB/day to its SD card, in many small writes (about 10 KiB each), which wear SD cards the most. The biggest writers were journald, container logs (Argo CD, Headlamp) and Immich's Valkey snapshots. Set in [host_vars/raspberrypi4b.yml](../infra/ansible/host_vars/raspberrypi4b.yml):
+Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [measure-sd-writes.sh](../infra/scripts/measure-sd-writes.sh) for which process and folder writes): the Pi 4 wrote about 2.5 GB/day to its SD card, in many small writes (about 10 KiB each), which wear SD cards the most. The biggest writers were journald, container logs (Argo CD, Headlamp) and Immich's Valkey snapshots. Several settings follow [DietPi](https://dietpi.com/docs/software/log_system/)'s; its hourly log wiping is left out, because it could empty a failing pod's log. Set in [host_vars/raspberrypi4b.yml](../infra/ansible/host_vars/raspberrypi4b.yml):
 
-- **Journal in RAM** (`base_journald_volatile`): `Storage=volatile`, capped at 50 MB. System logs from before a reboot or crash are gone; container logs (`kubectl logs`) are not affected.
-- **`commit=60,noatime` on the root filesystem** (`base_root_mount_opts`): ext4 collects writes for 60 s instead of 5 s. A power cut loses at most the last minute of writes; the filesystem itself stays consistent. A clean reboot loses nothing.
+- **Journal in RAM** (`base_journald_volatile`): `Storage=volatile`, capped at 50 MB, in `/run/log/journal`. System logs from before a reboot or crash are gone. With `/var/log` in RAM too this keeps the journal in its own budget, so it can't crowd out pod logs.
+- **`commit=60,noatime,lazytime` on the root filesystem** (`base_root_mount_opts`): ext4 collects writes for 60 s instead of 5 s, and file timestamps are only written out with other changes. A power cut loses at most the last minute of writes; the filesystem itself stays consistent. A clean reboot loses nothing.
+- **All of `/var/log` in RAM** (`base_var_log_tmpfs_size: 128M`, like DietPi-RAMlog): a tmpfs, so pod logs (`/var/log/pods`) and every other log file are gone after a reboot. A failing pod's fresh logs (`kubectl logs`, `--previous`) are still there while the node runs. To fit, the kubelet keeps at most 2 × 1 MiB of logs per container (`container-log-max-size`/`-files` in `k3s_config`, default 5 × 10 MiB). A `systemd-tmpfiles` config recreates the folders programs expect (`/var/log/apt`, ...) at every boot. Adding it reboots the node once, because mounting over `/var/log` while programs write there would hide their files.
+- **No rsyslog**, so nothing writes the journal a second time to `/var/log/syslog`.
 
 The app side (Valkey without snapshots, quieter Argo CD and Headlamp logs) is in the apps' values. To measure again:
 ```bash

@@ -17,3 +17,8 @@ base_root_mount_opts: ""
 # Swap file path for dphys-swapfile (Raspberry Pi OS Bookworm), e.g. on an SSD
 # partition. Empty: leave it where it is.
 base_swapfile: ""
+# Keep /var/log on a RAM disk (tmpfs) of this size, e.g. "128M", like
+# DietPi-RAMlog. All logs, pod logs included, are lost on reboot. Cap pod logs
+# with kubelet-arg container-log-max-size/-files (k3s_config) so they fit.
+# Empty: /var/log stays on disk.
+base_var_log_tmpfs_size: ""
