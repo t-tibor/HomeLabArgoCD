@@ -1,6 +1,11 @@
 # The NVMe partitions and the kubelet bind mount. Runs before the k3s_node
 # role, so k3s finds its folders mounted.
 
+- name: Check that the node's partitions are set
+  ansible.builtin.assert:
+    that: ssd_storage_node_mounts | length > 0
+    fail_msg: Set ssd_storage_node_mounts for {{ inventory_hostname }} in host_vars/{{ inventory_hostname }}.yml.
+
 # Mounting over a folder that already has content would hide it from running
 # programs (e.g. /var/lib/kubelet on a running node). Such a move needs its own
 # procedure (move-kubelet-dir.yml); stop before touching fstab.

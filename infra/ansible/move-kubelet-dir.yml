@@ -1,13 +1,11 @@
 # One-off: moves /var/lib/kubelet (emptyDir volumes, pod data) of a running
-# node from the SD card to a bind mount from the NVMe, as set in ssd_storage_node_mounts
-# (roles/ssd_storage_node/defaults/main.yml). Stops k3s and every pod on the node for a few
+# node from the SD card to a bind mount from the NVMe, as set in
+# ssd_storage_node_mounts (host_vars/pi5.yml). Stops k3s and every pod on the node for a few
 # minutes. See docs/node-provisioning.md.
 #   ansible-playbook move-kubelet-dir.yml
 - name: Move /var/lib/kubelet
   hosts: pi5
   become: true
-  vars_files:
-    - roles/ssd_storage_node/defaults/main.yml
   vars:
     kubelet_dir: /var/lib/kubelet
     kubelet_mount: "{{ ssd_storage_node_mounts | selectattr('path', 'equalto', kubelet_dir) | first | default({}) }}"
