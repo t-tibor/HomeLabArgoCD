@@ -1,9 +1,0 @@
-- name: Restart journald
-  ansible.builtin.systemd_service:
-    name: systemd-journald
-    state: restarted
-
-# noatime, lazytime and commit= can be changed on a mounted filesystem.
-- name: Remount root
-  ansible.builtin.command: mount -o remount /  # noqa: command-instead-of-module
-  changed_when: true

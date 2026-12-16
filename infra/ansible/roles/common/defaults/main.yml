@@ -1,3 +1,0 @@
-# Upgrade all OS packages on every run (apt dist-upgrade). Kernel updates take
-# effect at the next reboot; the playbook doesn't reboot for them.
-common_upgrade_packages: true

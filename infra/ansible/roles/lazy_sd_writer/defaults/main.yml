@@ -1,0 +1,7 @@
+# A node whose root filesystem is on an SD card and is written to in fewer,
+# larger batches, so the card wears less. See docs/node-provisioning.md →
+# SD card wear (Pi 4).
+#
+# commit=60 loses at most the last minute of writes on a power cut; the
+# filesystem itself stays consistent.
+lazy_sd_writer_root_mount_opts: defaults,noatime,lazytime,commit=60

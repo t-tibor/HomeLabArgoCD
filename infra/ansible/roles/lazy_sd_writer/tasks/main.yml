@@ -1,0 +1,9 @@
+# Fewer, larger writes. Programs that fsync still write immediately.
+- name: Set the root filesystem's mount options
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^(\S+\s+/\s+ext4\s+)\S+(\s.*)$'
+    line: '\g<1>{{ lazy_sd_writer_root_mount_opts }}\g<2>'
+    backrefs: true
+    backup: true
+  notify: Remount root

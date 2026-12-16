@@ -1,15 +1,2 @@
 # pi5 was set up by hand with the default user `pi`.
 ansible_user: pi
-
-# Node-specific OS settings are in roles/pi5/defaults/main.yml; this file
-# holds what the shared k3s role needs for this node.
-
-k3s_node_labels:
-  storage: ssd
-
-# Other settings for /etc/rancher/k3s/config.yaml, written as-is.
-# k3s's bundled local-path-provisioner is off because the Argo CD-managed one
-# replaces it (README → Storage).
-k3s_config:
-  disable:
-    - local-storage

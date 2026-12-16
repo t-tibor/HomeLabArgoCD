@@ -1,0 +1,14 @@
+# A node that keeps all its logs in RAM (like DietPi-RAMlog): the journal and
+# all of /var/log, pod logs included. Logs are lost on reboot. Spares an SD
+# card; see docs/node-provisioning.md → SD card wear (Pi 4).
+
+# The journal in RAM only (/run/log/journal), capped at this size.
+ram_logging_node_journal_max_use: 50M
+# Size of the /var/log RAM disk.
+ram_logging_node_tmpfs_size: 128M
+# Pod log rotation small enough for the RAM disk: at most 2 x 1 MiB per
+# container (kubelet default 5 x 10 MiB). Merged into config.yaml by k3s_node.
+ram_logging_node_k3s_node_config:
+  kubelet-arg:
+    - container-log-max-size=1Mi
+    - container-log-max-files=2

@@ -1,0 +1,7 @@
+# A node with the Zigbee USB adapter plugged in; zigbee2mqtt runs here
+# (nodeSelector hw=zigbee-bridge in manifests/zigbee2mqtt/values.yaml).
+# A node can only have one value per label key; `hw` is used for this.
+zigbee_bridge_k3s_node_labels:
+  hw: zigbee-bridge
+# Where the adapter shows up. zigbee2mqtt mounts it by its by-id path.
+zigbee_bridge_adapter_dir: /dev/serial/by-id

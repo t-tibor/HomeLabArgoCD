@@ -1,0 +1,64 @@
+# The NVMe partitions and the kubelet bind mount. Runs before the k3s_node
+# role, so k3s finds its folders mounted.
+
+# Mounting over a folder that already has content would hide it from running
+# programs (e.g. /var/lib/kubelet on a running node). Such a move needs its own
+# procedure (move-kubelet-dir.yml); stop before touching fstab.
+- name: Check that unmounted targets are empty
+  ansible.builtin.command: find {{ item.path }} -mindepth 1 -maxdepth 1 -print -quit
+  register: ssd_storage_node_mount_targets
+  loop: "{{ ssd_storage_node_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path not in (ansible_facts.mounts | map(attribute='mount'))
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Refuse to mount over existing content
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item.path }} is not mounted yet but has content. Move it first
+      (for /var/lib/kubelet: ansible-playbook move-kubelet-dir.yml), see
+      docs/node-provisioning.md.
+  loop: "{{ ssd_storage_node_mount_targets.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  when:
+    - item.stdout is defined
+    - item.stdout | length > 0
+
+- name: Keep the NVMe filesystems in /etc/fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+{{ item.path | regex_escape }}\s'
+    line: >-
+      {{ item.src }} {{ item.path }} {{ item.fstype }} {{ item.opts | default('defaults') }}
+      0 {{ item.passno | default(2) }}
+    backup: true
+  loop: "{{ ssd_storage_node_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Create the mount points
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ ssd_storage_node_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path not in (ansible_facts.mounts | map(attribute='mount'))
+
+- name: Mount the NVMe filesystems
+  # In fstab order, so a bind mount's source (e.g. on /var/lib/rancher) is
+  # created on the mounted partition. ansible.posix.mount would add a
+  # collection dependency; fstab is handled above.
+  ansible.builtin.shell: >-  # noqa: command-instead-of-module
+    {% if 'bind' in (item.opts | default('')).split(',') %}mkdir -p {{ item.src }} && {% endif %}
+    mount {{ item.path }}
+  loop: "{{ ssd_storage_node_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path not in (ansible_facts.mounts | map(attribute='mount'))
+  changed_when: true

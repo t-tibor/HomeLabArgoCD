@@ -15,7 +15,7 @@ New here? Read [How it works](#how-it-works) first, then [Making changes](#makin
 
 Node labels are used for scheduling: anything with large or important data is pinned to `pi5` (`storage=ssd`); Zigbee2MQTT must run on the Pi 4 because the Zigbee adapter is plugged in there (`hw=zigbee-bridge`). The BME280 sensor has no label of its own: a node can only have one value for the `hw` key, and it is used for the Zigbee adapter.
 
-Node labels are code: they are in [infra/ansible/host_vars/](infra/ansible/host_vars/) (`k3s_node_labels`), one file per node, and applied by the Ansible playbook (see [docs/node-provisioning.md](docs/node-provisioning.md)).
+Node labels are code: each comes with the Ansible role for that capability (`storage=ssd` from `ssd_storage_node`, `hw=zigbee-bridge` from `zigbee_bridge`) and is applied by the playbook (see [docs/node-provisioning.md → Roles](docs/node-provisioning.md#roles)).
 
 ## How it works
 
@@ -34,7 +34,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
-- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook that you run from a laptop, with a shared `common` role, one role per node (`pi5`, `pi4`) and a shared `k3s` role (install, config, node labels). See [docs/node-provisioning.md](docs/node-provisioning.md).
+- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook that you run from a laptop, with one role per capability (`base_node`, `ram_logging_node`, `zigbee_bridge`, `ssd_storage_node`, `k3s_node`, ...), listed per node in `site.yml`. See [docs/node-provisioning.md](docs/node-provisioning.md).
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
@@ -92,7 +92,7 @@ There are two kinds of volumes:
 1. **Dynamic volumes (`local-path`, the default StorageClass).** Created on demand by `local-path-provisioner` under `/data/local-path-storage-provisioner/` on whichever node the pod lands on. On `pi5` that is the SSD; on the Pi 4 it is the SD card. Good for small app data, and for data that can be rebuilt (Prometheus, Trivy database).
 2. **Static `hostPath` volumes for important data.** Pre-created PersistentVolumes under `/data/volumes/<app>/` on `pi5`, pinned with node affinity `storage=ssd`, reclaim policy `Retain`. The PVCs in this repo bind to them with `storageClassName: ""` and `volumeName`. Used by Home Assistant, Immich (library and Postgres) and Nextcloud. The PV objects themselves are **not** in this repo; create them by hand before deploying those apps on a new cluster.
 
-k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`, written by Ansible from [infra/ansible/host_vars/pi5.yml](infra/ansible/host_vars/pi5.yml)), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
+k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`, written by Ansible from [infra/ansible/group_vars/k3s_servers.yml](infra/ansible/group_vars/k3s_servers.yml)), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
 
 ## Secrets
 

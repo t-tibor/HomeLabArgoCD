@@ -1,0 +1,15 @@
+# The label itself is applied by the k3s_node role (zigbee_bridge_k3s_node_labels
+# in defaults). Here only a check: without the adapter, zigbee2mqtt would be
+# scheduled here and crash.
+- name: Look for the Zigbee adapter
+  ansible.builtin.find:
+    paths: "{{ zigbee_bridge_adapter_dir }}"
+    file_type: any
+  register: zigbee_bridge_adapters
+
+- name: Check that the Zigbee adapter is plugged in
+  ansible.builtin.assert:
+    that: zigbee_bridge_adapters.matched > 0
+    fail_msg: >-
+      Nothing in {{ zigbee_bridge_adapter_dir }}: plug the Zigbee adapter in
+      before running the playbook.

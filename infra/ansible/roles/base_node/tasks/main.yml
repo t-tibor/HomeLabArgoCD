@@ -1,0 +1,53 @@
+# What every node needs, whatever it does. Capabilities (I2C sensors, logs in
+# RAM, NVMe storage, ...) are in their own roles; see site.yml.
+- name: Check that this is a 64-bit Raspberry Pi OS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.architecture == 'aarch64'
+      - ansible_facts.distribution == 'Debian'
+    fail_msg: k3s images here are arm64; flash the 64-bit Raspberry Pi OS (Lite).
+
+- name: Update the package lists
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Upgrade OS packages
+  ansible.builtin.apt:
+    upgrade: dist
+  when: base_node_upgrade_packages
+
+- name: Install packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - unattended-upgrades # Debian security updates
+    state: present
+
+# The Raspberry Pi kernel may start with the memory cgroup controller
+# disabled; the kubelet refuses to start without it. Only touched when it's
+# missing, so a running node isn't rebooted for nothing.
+- name: Check the cgroup controllers
+  ansible.builtin.command: cat /sys/fs/cgroup/cgroup.controllers
+  register: base_node_cgroups
+  changed_when: false
+  check_mode: false
+
+- name: Enable the memory cgroup on the kernel command line
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/cmdline.txt
+    regexp: '^(?!.*cgroup_enable=memory)(.*?)\s*$'
+    line: '\1 cgroup_memory=1 cgroup_enable=memory'
+    backrefs: true
+  when: "'memory' not in base_node_cgroups.stdout.split()"
+  notify: Reboot
+
+# local-path-provisioner creates volumes under /data/local-path-storage-provisioner/.
+# On pi5, /data is an NVMe partition (ssd_storage_node role), mounted over it.
+- name: Create /data
+  ansible.builtin.file:
+    path: /data
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"

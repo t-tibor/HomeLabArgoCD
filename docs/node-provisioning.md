@@ -5,21 +5,38 @@ Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`
 | What | Where | Applied by |
 |---|---|---|
 | Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, `/data` (both nodes) | [roles/common](../infra/ansible/roles/common/) | Ansible, from your laptop |
-| Pi 4 only: I2C (BME280), SD card wear (journal and `/var/log` in RAM, mount options, no rsyslog) | [roles/pi4](../infra/ansible/roles/pi4/), settings in its `defaults/main.yml` | Ansible, from your laptop |
-| pi5 only: NVMe mounts, `/var/lib/kubelet` and the swap file on the NVMe | [roles/pi5](../infra/ansible/roles/pi5/), settings in its `defaults/main.yml`; [move-kubelet-dir.yml](../infra/ansible/move-kubelet-dir.yml) | Ansible, from your laptop |
-| k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [infra/ansible/roles/k3s](../infra/ansible/roles/k3s/), per node in [host_vars/](../infra/ansible/host_vars/) | Ansible, from your laptop |
+| OS packages and updates, memory cgroup, `/data` (both nodes) | [base_node](../infra/ansible/roles/base_node/) | Ansible, from your laptop |
+| Capabilities, one role each (see [Roles](#roles)): logs in RAM, SD card mount options, I2C sensors, Zigbee adapter, NVMe SSD, swap on the SSD | [roles/](../infra/ansible/roles/), settings in each role's `defaults/main.yml`; [move-kubelet-dir.yml](../infra/ansible/move-kubelet-dir.yml) | Ansible, from your laptop |
+| k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [k3s_node](../infra/ansible/roles/k3s_node/), labels and settings from the capability roles | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
 
 Ansible is pushed from a laptop, not pulled by the Pi: OS changes and reboots are rare and are better started by hand. Run it again after merging a change under `infra/`; it only changes what differs.
 
-How the playbook is organised: [site.yml](../infra/ansible/site.yml) has one play per node. Each node gets the shared `common` role, its own role (`pi5` or `pi4`, everything that only that node needs) and the shared `k3s` role (server or agent, from the inventory group). Node-specific OS settings are in the node role's `defaults/main.yml`; what the `k3s` role needs per node (labels, extra k3s settings) is in `host_vars/<node>.yml`.
+## Roles
+
+Each role is one capability, named for what the node is once it has it. [site.yml](../infra/ansible/site.yml) has one play per node that lists its roles, so the play reads as a description of the node:
+
+| Role | The node... | pi5 | Pi 4 |
+|---|---|:-:|:-:|
+| [base_node](../infra/ansible/roles/base_node/) | is a Raspberry Pi OS 64-bit node: package upgrades, `unattended-upgrades`, memory cgroup, `/data` | ✓ | ✓ |
+| [lazy_sd_writer](../infra/ansible/roles/lazy_sd_writer/defaults/main.yml) | writes to its SD card root filesystem in batches (`commit=60,noatime,lazytime`) | | ✓ |
+| [ram_logging_node](../infra/ansible/roles/ram_logging_node/defaults/main.yml) | keeps the journal and all of `/var/log` in RAM, with small pod logs | | ✓ |
+| [i2c_sensor_host](../infra/ansible/roles/i2c_sensor_host/) | has sensors on the I2C bus (BME280): I2C on, `i2c-tools` | | ✓ |
+| [zigbee_bridge](../infra/ansible/roles/zigbee_bridge/defaults/main.yml) | has the Zigbee USB adapter: label `hw=zigbee-bridge`, checks the adapter is plugged in | | ✓ |
+| [ssd_storage_node](../infra/ansible/roles/ssd_storage_node/defaults/main.yml) | keeps k3s, the kubelet folder, logs and `/data` on an NVMe SSD: label `storage=ssd` | ✓ | |
+| [ssd_swapper](../infra/ansible/roles/ssd_swapper/defaults/main.yml) | swaps to the SSD, not the SD card | ✓ | |
+| [k3s_node](../infra/ansible/roles/k3s_node/) | runs k3s (server or agent, from the inventory group); last in every play | ✓ | ✓ |
+
+- **Settings** are in each role's `defaults/main.yml`; override one for a single node in `host_vars/<node>.yml`. Variables start with the role's name (`ram_logging_node_tmpfs_size`).
+- **Labels and k3s settings belong to the role that needs them.** A role puts its node labels in `<role>_k3s_node_labels` and its `config.yaml` keys in `<role>_k3s_node_config` (e.g. `zigbee_bridge_k3s_node_labels: {hw: zigbee-bridge}`, `ram_logging_node_k3s_node_config` with the pod log `kubelet-arg`). `k3s_node` merges all of them (lists are appended), so taking a role off a node also takes its label and settings with it. Settings of no particular capability go in `k3s_node_labels` / `k3s_node_config` in `group_vars` or `host_vars` (the server's `disable: [local-storage]` is in [group_vars/k3s_servers.yml](../infra/ansible/group_vars/k3s_servers.yml)).
+- **Reboots.** The roles depend on `base_node` (its `Reboot` handler); `k3s_node` reboots once, before installing k3s, if any role asked for it. `ssd_swapper` depends on `ssd_storage_node`, because the swap file is on the SSD.
+- **A new capability** gets its own role under `roles/`, with `meta/main.yml` depending on `base_node`, and is added to the plays of the nodes that have it, before `k3s_node`.
 
 How the parts fit:
-- **k3s config.** Ansible writes the whole `/etc/rancher/k3s/config.yaml` from `k3s_node_labels` and `k3s_config` in the node's `host_vars` (pi5: `disable: [local-storage]`, `storage=ssd`) and restarts k3s when it changes, keeping the previous file next to it as a backup. A setting that is only in the file on the node and not in `host_vars` is removed, so change k3s settings in Git, not on the node.
+- **k3s config.** Ansible writes the whole `/etc/rancher/k3s/config.yaml` from the labels and settings of the node's roles (see [Roles](#roles); pi5: `disable: [local-storage]`, `storage=ssd`) and restarts k3s when it changes, keeping the previous file next to it as a backup. A setting that is only in the file on the node and not in Git is removed, so change k3s settings in Git, not on the node.
 - **k3s version.** The playbook installs the version pinned in the matching Plan (`k3s-server` or `k3s-agent`) in [manifests/system-upgrade-controller/plans.yaml](../manifests/system-upgrade-controller/plans.yaml), so a fresh node joins at the version the cluster runs. It only installs k3s when it's missing; upgrades stay with system-upgrade-controller ([docs/k3s-upgrade.md](k3s-upgrade.md)). If the installed version differs from the Plan, the playbook prints a warning and leaves it alone.
-- **Node labels.** They go into `node-label` in `/etc/rancher/k3s/config.yaml`, so the node registers with them. k3s applies `node-label` only at registration, so the playbook also runs `kubectl label --overwrite` from your laptop (current kubeconfig context). Changing a label in `host_vars` and running the playbook updates the cluster. Labels removed from `host_vars` are not removed from the node; do that with `kubectl label node raspberrypi4b <key>-`.
+- **Node labels.** They go into `node-label` in `/etc/rancher/k3s/config.yaml`, so the node registers with them. k3s applies `node-label` only at registration, so the playbook also runs `kubectl label --overwrite` from your laptop (current kubeconfig context). Changing a label in a role (or adding a role) and running the playbook updates the cluster. Labels removed from Git are not removed from the node; do that with `kubectl label node raspberrypi4b <key>-`.
 - **Join settings.** The k3s install script stores `K3S_URL` and `K3S_TOKEN` in `/etc/systemd/system/k3s-agent.service.env`, as before, so the manual upgrade in [docs/k3s-upgrade.md](k3s-upgrade.md#manual-upgrade-fallback) still works.
 
 ## Running it
@@ -30,18 +47,18 @@ ansible all -m ping                              # can Ansible reach both nodes?
 ansible-playbook site.yml --check --diff         # dry run: what would change
 ansible-playbook site.yml                        # apply to both nodes
 ansible-playbook site.yml --limit pi5            # one node only
-ansible-playbook site.yml -e common_upgrade_packages=false   # skip the apt upgrade
+ansible-playbook site.yml -e base_node_upgrade_packages=false   # skip the apt upgrade
 ```
 On the current pi5, run `move-kubelet-dir.yml` once before the first `site.yml` (see [SD card wear (pi5)](#sd-card-wear-pi5)).
 Always do the dry run first when pi5 is involved: a changed `config.yaml` restarts k3s on the control plane (running pods keep going, the API is unavailable for a few seconds). The playbook never reboots a node for package updates; it reboots only if the memory cgroup or I2C had to be switched on, or (Pi 4) when `/var/log` is first put on a RAM disk.
 
 ## SD card wear (Pi 4)
 
-Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [measure-sd-writes.sh](../infra/scripts/measure-sd-writes.sh) for which process and folder writes): the Pi 4 wrote about 2.5 GB/day to its SD card, in many small writes (about 10 KiB each), which wear SD cards the most. The biggest writers were journald, container logs (Argo CD, Headlamp) and Immich's Valkey snapshots. Several settings follow [DietPi](https://dietpi.com/docs/software/log_system/)'s; its hourly log wiping is left out, because it could empty a failing pod's log. Set in the [pi4 role](../infra/ansible/roles/pi4/defaults/main.yml):
+Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [measure-sd-writes.sh](../infra/scripts/measure-sd-writes.sh) for which process and folder writes): the Pi 4 wrote about 2.5 GB/day to its SD card, in many small writes (about 10 KiB each), which wear SD cards the most. The biggest writers were journald, container logs (Argo CD, Headlamp) and Immich's Valkey snapshots. Several settings follow [DietPi](https://dietpi.com/docs/software/log_system/)'s; its hourly log wiping is left out, because it could empty a failing pod's log. Set in the Pi 4's [lazy_sd_writer](../infra/ansible/roles/lazy_sd_writer/defaults/main.yml) and [ram_logging_node](../infra/ansible/roles/ram_logging_node/defaults/main.yml) roles:
 
-- **Journal in RAM** (`pi4_journald_max_use`): `Storage=volatile`, capped at 50 MB, in `/run/log/journal`. System logs from before a reboot or crash are gone. With `/var/log` in RAM too this keeps the journal in its own budget, so it can't crowd out pod logs.
-- **`commit=60,noatime,lazytime` on the root filesystem** (`pi4_root_mount_opts`): ext4 collects writes for 60 s instead of 5 s, and file timestamps are only written out with other changes. A power cut loses at most the last minute of writes; the filesystem itself stays consistent. A clean reboot loses nothing.
-- **All of `/var/log` in RAM** (`pi4_var_log_tmpfs_size: 128M`, like DietPi-RAMlog): a tmpfs, so pod logs (`/var/log/pods`) and every other log file are gone after a reboot. A failing pod's fresh logs (`kubectl logs`, `--previous`) are still there while the node runs. To fit, the kubelet keeps at most 2 × 1 MiB of logs per container (`container-log-max-size`/`-files` in `k3s_config` in [host_vars/raspberrypi4b.yml](../infra/ansible/host_vars/raspberrypi4b.yml), default 5 × 10 MiB). A `systemd-tmpfiles` config recreates the folders programs expect (`/var/log/apt`, ...) at every boot. Adding it reboots the node once, because mounting over `/var/log` while programs write there would hide their files.
+- **Journal in RAM** (`ram_logging_node_journal_max_use`): `Storage=volatile`, capped at 50 MB, in `/run/log/journal`. System logs from before a reboot or crash are gone. With `/var/log` in RAM too this keeps the journal in its own budget, so it can't crowd out pod logs.
+- **`commit=60,noatime,lazytime` on the root filesystem** (`lazy_sd_writer_root_mount_opts`): ext4 collects writes for 60 s instead of 5 s, and file timestamps are only written out with other changes. A power cut loses at most the last minute of writes; the filesystem itself stays consistent. A clean reboot loses nothing.
+- **All of `/var/log` in RAM** (`ram_logging_node_tmpfs_size: 128M`, like DietPi-RAMlog): a tmpfs, so pod logs (`/var/log/pods`) and every other log file are gone after a reboot. A failing pod's fresh logs (`kubectl logs`, `--previous`) are still there while the node runs. To fit, the kubelet keeps at most 2 × 1 MiB of logs per container (`container-log-max-size`/`-files` in `ram_logging_node_k3s_node_config`, default 5 × 10 MiB). A `systemd-tmpfiles` config recreates the folders programs expect (`/var/log/apt`, ...) at every boot. Adding it reboots the node once, because mounting over `/var/log` while programs write there would hide their files.
 - **No rsyslog**, so nothing writes the journal a second time to `/var/log/syslog`.
 
 The app side (Valkey without snapshots, quieter Argo CD and Headlamp logs) is in the apps' values. To measure again:
@@ -129,9 +146,9 @@ In the zigbee2mqtt frontend, the devices should be listed and report again. The 
 
 pi5 was set up by hand before this existed. Ansible now manages its packages and k3s config, but:
 - **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with a cloud-init file for it and mounting the SSD at `/data`.
-- Its settings ([host_vars/pi5.yml](../infra/ansible/host_vars/pi5.yml) for k3s, [roles/pi5](../infra/ansible/roles/pi5/defaults/main.yml) for the mounts) were taken from the node in December 2026: SSH user `pi`, `config.yaml` with only `disable: [local-storage]`, and the three NVMe partitions in `/etc/fstab` (`/var/log`, `/var/lib/rancher`, `/data`). The first run adds `node-label: [storage=ssd]` to `config.yaml`, which restarts k3s once (the label is already on the node, so nothing else changes).
+- Its settings ([group_vars/k3s_servers.yml](../infra/ansible/group_vars/k3s_servers.yml) for k3s, [ssd_storage_node](../infra/ansible/roles/ssd_storage_node/defaults/main.yml) for the mounts and the `storage=ssd` label) were taken from the node in December 2026: SSH user `pi`, `config.yaml` with only `disable: [local-storage]`, and the three NVMe partitions in `/etc/fstab` (`/var/log`, `/var/lib/rancher`, `/data`). The first run adds `node-label: [storage=ssd]` to `config.yaml`, which restarts k3s once (the label is already on the node, so nothing else changes).
 - Not managed by Ansible (yet): Raspberry Pi OS Bookworm itself (the Pi 4 gets Trixie on reinstall), the size of the 512 MB swap file (`dphys-swapfile`; only its location is, see [SD card wear (pi5)](#sd-card-wear-pi5)), and a **PostgreSQL server installed directly on pi5** (`postgresql.service`, outside the cluster). Check whether it's still used before a reinstall.
-- `host_vars` must hold **every** setting of pi5's `config.yaml`, or a run removes it. Before changing k3s settings by hand there, or after a while, compare again with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
+- Git (its roles and `group_vars`) must hold **every** setting of pi5's `config.yaml`, or a run removes it. Before changing k3s settings by hand there, or after a while, compare again with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):
   ```bash
   ssh pi5 'sudo sh -s' < infra/scripts/collect-node-info.sh > .local/pi5-info.txt
   ```
@@ -139,10 +156,10 @@ pi5 was set up by hand before this existed. Ansible now manages its packages and
 
 ## SD card wear (pi5)
 
-pi5's `/var/log`, `/var/lib/rancher` (container images, k3s database) and `/data` are on the NVMe. Two things still wrote to its SD card (December 2026 measurements): the swap file (about 190 MB/day) and `/var/lib/kubelet`, where `emptyDir` volumes live (Trivy's scans and database downloads, hour-long bursts of about 2 GB). Both are moved to the k3s partition on the NVMe, set in the [pi5 role](../infra/ansible/roles/pi5/defaults/main.yml):
+pi5's `/var/log`, `/var/lib/rancher` (container images, k3s database) and `/data` are on the NVMe. Two things still wrote to its SD card (December 2026 measurements): the swap file (about 190 MB/day) and `/var/lib/kubelet`, where `emptyDir` volumes live (Trivy's scans and database downloads, hour-long bursts of about 2 GB). Both are moved to the k3s partition on the NVMe, set in the [ssd_swapper](../infra/ansible/roles/ssd_swapper/defaults/main.yml) and [ssd_storage_node](../infra/ansible/roles/ssd_storage_node/defaults/main.yml) roles:
 
-- **Swap file** (`pi5_swapfile: /var/lib/rancher/swap`): the playbook swaps the old file off, points `dphys-swapfile` at the new path, swaps on and deletes `/var/swap`. Swapping off moves what's swapped out back to RAM, so run it when pi5 has enough free memory (`free -h`: *available* well above *swap used*).
-- **`/var/lib/kubelet`**: a bind mount from `/var/lib/rancher/kubelet` (an entry in `pi5_mounts`). On the running pi5 it is moved once with its own playbook, because it stops k3s and **every pod on pi5 (and the Kubernetes API) for a few minutes**:
+- **Swap file** (`ssd_swapper_path: /var/lib/rancher/swap`): the playbook swaps the old file off, points `dphys-swapfile` at the new path, swaps on and deletes `/var/swap`. Swapping off moves what's swapped out back to RAM, so run it when pi5 has enough free memory (`free -h`: *available* well above *swap used*).
+- **`/var/lib/kubelet`**: a bind mount from `/var/lib/rancher/kubelet` (an entry in `ssd_storage_node_mounts`). On the running pi5 it is moved once with its own playbook, because it stops k3s and **every pod on pi5 (and the Kubernetes API) for a few minutes**:
   ```bash
   ansible-playbook move-kubelet-dir.yml
   ```

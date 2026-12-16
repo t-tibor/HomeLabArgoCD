@@ -4,25 +4,35 @@
 #   ansible-playbook site.yml --limit raspberrypi4b    # one node
 # Safe to run again; it only changes what differs. See docs/node-provisioning.md.
 #
-# Roles:
-#   common  what every node needs (packages, memory cgroup, /data)
-#   pi5     pi5 only: NVMe mounts, swap file on the NVMe
-#   pi4     Pi 4 only: I2C for the BME280, SD card wear (logs in RAM, mount options)
-#   k3s     k3s server or agent install, config.yaml, node labels (shared)
+# Each role is one capability; a node's play lists what the node is:
+#   base_node          every node: packages, memory cgroup, /data
+#   lazy_sd_writer     root filesystem on an SD card, written in batches
+#   ram_logging_node   journal and all of /var/log in RAM, small pod logs
+#   i2c_sensor_host    sensors on the I2C bus (BME280)
+#   zigbee_bridge      the Zigbee USB adapter (label hw=zigbee-bridge)
+#   ssd_storage_node   NVMe SSD for k3s, kubelet, logs, /data (label storage=ssd)
+#   ssd_swapper        swap file on the SSD
+#   k3s_node           k3s server or agent (from the inventory group): install,
+#                      config.yaml, and the labels and k3s settings of the
+#                      roles above. Keep it last.
 
 # The control plane first, so the agent joins a running server.
 - name: Pi 5 (k3s server, NVMe SSD)
   hosts: pi5
   become: true
   roles:
-    - common
-    - pi5
-    - k3s
+    - base_node
+    - ssd_storage_node
+    - ssd_swapper
+    - k3s_node
 
-- name: Pi 4 (k3s agent, Zigbee adapter, BME280)
+- name: Pi 4 (k3s agent, SD card, Zigbee adapter, BME280)
   hosts: raspberrypi4b
   become: true
   roles:
-    - common
-    - pi4
-    - k3s
+    - base_node
+    - lazy_sd_writer
+    - ram_logging_node
+    - i2c_sensor_host
+    - zigbee_bridge
+    - k3s_node

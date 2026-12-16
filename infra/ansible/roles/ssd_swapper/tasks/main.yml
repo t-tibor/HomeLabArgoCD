@@ -1,0 +1,44 @@
+# Swap file location (dphys-swapfile, Raspberry Pi OS Bookworm). Moving it off
+# the SD card: swap off the old file, point the config at the new path, set it
+# up and swap on, then delete the old file.
+- name: Check for dphys-swapfile
+  ansible.builtin.stat:
+    path: /etc/dphys-swapfile
+  register: ssd_swapper_dphys
+
+- name: Move the swap file
+  when:
+    - ssd_swapper_path | length > 0
+    - ssd_swapper_dphys.stat.exists
+  block:
+    - name: Read the swap file path
+      ansible.builtin.shell: |
+        set -o pipefail
+        { grep -E '^CONF_SWAPFILE=' /etc/dphys-swapfile || echo CONF_SWAPFILE=/var/swap; } | tail -1 | cut -d= -f2
+      args:
+        executable: /bin/bash
+      register: ssd_swapper_current
+      changed_when: false
+      check_mode: false
+
+    - name: Swap off the old file
+      ansible.builtin.command: dphys-swapfile swapoff
+      when: ssd_swapper_current.stdout != ssd_swapper_path
+      changed_when: true
+
+    - name: Point dphys-swapfile at the new path
+      ansible.builtin.lineinfile:
+        path: /etc/dphys-swapfile
+        regexp: '^#?\s*CONF_SWAPFILE='
+        line: CONF_SWAPFILE={{ ssd_swapper_path }}
+
+    - name: Create and enable the new swap file
+      ansible.builtin.shell: dphys-swapfile setup && dphys-swapfile swapon
+      when: ssd_swapper_current.stdout != ssd_swapper_path
+      changed_when: true
+
+    - name: Delete the old swap file
+      ansible.builtin.file:
+        path: "{{ ssd_swapper_current.stdout }}"
+        state: absent
+      when: ssd_swapper_current.stdout != ssd_swapper_path

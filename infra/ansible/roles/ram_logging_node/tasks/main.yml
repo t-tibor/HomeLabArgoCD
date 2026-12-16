@@ -1,0 +1,55 @@
+# journald keeps its own log; rsyslog would write every line a second time to
+# /var/log/syslog. Raspberry Pi OS Lite (Trixie) doesn't install it.
+- name: Remove rsyslog
+  ansible.builtin.apt:
+    name: rsyslog
+    state: absent
+
+# Journal in RAM with its own size budget, separate from /var/log below.
+- name: Create the journald drop-in folder
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the journal in RAM
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/50-volatile.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/ram_logging_node). Logs are lost on reboot.
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse={{ ram_logging_node_journal_max_use }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+# All log files in RAM (like DietPi-RAMlog, without its hourly wiping). Takes
+# effect at the next boot: mounting it on a running system would hide files
+# that programs still write to, so this reboots (before k3s on a new node).
+- name: Keep /var/log on a RAM disk
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+/var/log\s'
+    line: tmpfs /var/log tmpfs size={{ ram_logging_node_tmpfs_size }},mode=0755,noatime,lazytime,nodev,nosuid 0 0
+    backup: true
+  notify: Reboot
+
+# An empty /var/log after every boot: recreate what programs expect to exist.
+- name: Recreate the log folders at boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/var-log-tmpfs.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/ram_logging_node): /var/log is a tmpfs.
+      d /var/log/apt 0755 root root -
+      d /var/log/private 0700 root root -
+      d /var/log/unattended-upgrades 0755 root adm -
+      f /var/log/wtmp 0664 root utmp -
+      f /var/log/btmp 0660 root utmp -
+      f /var/log/lastlog 0664 root utmp -
+    owner: root
+    group: root
+    mode: "0644"

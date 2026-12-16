@@ -1,0 +1,4 @@
+# A node that swaps to its SSD instead of the SD card, where the swap file
+# wrote ~190 MB/day on pi5. Only the location is managed (dphys-swapfile,
+# Raspberry Pi OS Bookworm), not the size. Set to "" to leave swap alone.
+ssd_swapper_path: /var/lib/rancher/swap
