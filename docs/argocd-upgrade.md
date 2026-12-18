@@ -8,7 +8,7 @@ Last manual upgrade: 2026-11-28, from v3.1.9 to v3.6.2, without any app downtime
 
 - **Minor versions can be skipped**, unlike Kubernetes. You must read the official upgrade notes for **every** minor version in between, under [Upgrading](https://argo-cd.readthedocs.io/en/stable/operator-manual/upgrading/overview/) → "v3.x to v3.y". Renovate proposes the newest release in one PR.
 - **The sync uses server-side apply** (`ServerSideApply=true` on the `argocd` Application). Since 3.3 the ApplicationSet CRD is too large for client-side apply.
-- **The upgrade replaces Argo CD's own Deployments, StatefulSet and CRDs** with the upstream versions. Settings live in the ConfigMaps; the ones that differ from upstream are patches in `manifests/argocd/` (currently only `server.insecure` in `argocd-cmd-params-cm`).
+- **The upgrade replaces Argo CD's own Deployments, StatefulSet and CRDs** with the upstream versions. Settings live in the ConfigMaps; the ones that differ from upstream are patches in `manifests/argocd/` (currently `server.insecure` and the `*.log.level` settings in `argocd-cmd-params-cm`).
 - **Argo CD restarts itself mid-sync.** The application controller applies the new manifest, gets replaced, and the new controller finishes the sync. Syncing of all apps pauses for a minute or two; workloads keep running.
 - **`prune` is off for the `argocd` app.** If upstream drops a resource in the new version, Argo CD marks it as *requires pruning* instead of deleting it. Check and delete it by hand.
 
@@ -58,6 +58,7 @@ If the new version doesn't come up, Argo CD can't fix itself. Re-apply a working
 kubectl apply -n argocd --server-side --force-conflicts \
   -f https://raw.githubusercontent.com/argoproj/argo-cd/v<previous>/manifests/install.yaml
 kubectl -n argocd patch configmap argocd-cmd-params-cm --type merge -p '{"data":{"server.insecure":"true"}}'
+# Log levels are optional here; the next sync from Git restores them.
 ```
 
 Then revert the Renovate PR on `main` (a `revert:` PR), or the `argocd` app's self-heal will upgrade it again as soon as it is running. If Applications or settings were lost, restore them from the backup with `kubectl apply -f ~/argocd-backup-<date>.yaml`.
@@ -69,6 +70,7 @@ Then revert the Renovate PR on `main` (a `revert:` PR), or the `argocd` app's se
 
 ## Version notes
 
+- **v3.6.6 (2026-12-13):** the repo-server runs Helm v4.3.3. Helm 4 fails on charts whose values schema `$ref`s another schema by URL ("external schema $ref resolution is not supported"). The immich chart (0.13.4, bjw-s common library) is one: the `immich` app went to `ComparisonError` and stopped syncing. Fixed with `helm.skipSchemaValidation: true` in `apps/immich.yml`. When a Helm app shows `ComparisonError` after an upgrade, check for this first.
 - **v3.6.3 (2026-11-29):** Argo CD adopted its own installation (`apps/argocd.yml`). Before adopting, a server-side dry run of `manifests/argocd/` under Argo CD's field manager (`argocd-controller`) showed no changes: same generations, same ConfigMap keys, and `argocd-secret` kept its data. The sync only adds Argo CD's tracking annotation to each object, which doesn't restart any pod.
 - **3.1.9 → 3.6.2 (2026-11-28), manual:**
   - The upgrade was done in one jump.

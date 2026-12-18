@@ -7,3 +7,14 @@ data:
   # argocd-server. Kept here rather than in the Deployment's args, which
   # every upgrade overwrites.
   server.insecure: "true"
+  # Log only warnings and errors. At the default (info) the components log
+  # every reconcile and gRPC call: several MB an hour, written to the SD card
+  # of whichever node they run on. Raise one to "info" or "debug" while
+  # debugging. The components read these at startup, so a change needs a
+  # rollout restart of the affected Deployment/StatefulSet.
+  controller.log.level: warn
+  reposerver.log.level: warn
+  server.log.level: warn
+  applicationsetcontroller.log.level: warn
+  notificationscontroller.log.level: warn
+  dexserver.log.level: warn

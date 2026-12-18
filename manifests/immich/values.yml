@@ -74,6 +74,13 @@ valkey:
       # Job queues are not persisted. To keep them, switch to
       # type: persistentVolumeClaim and add size/accessMode/storageClass.
       type: emptyDir
+      # In RAM (tmpfs), not on the node's disk. Valkey snapshots its few MB
+      # of data to dump.rdb about every 5 minutes; on the Pi 4 that was
+      # ~290 rewrites a day on the SD card. The snapshot still survives a
+      # container restart and is lost when the pod is deleted, as before.
+      # The tmpfs counts toward the pod's memory.
+      medium: Memory
+      sizeLimit: 64Mi
 
 machine-learning:
   enabled: false
