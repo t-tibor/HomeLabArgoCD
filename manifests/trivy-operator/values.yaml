@@ -86,10 +86,11 @@ serviceMonitor:
 trivyOperator:
   # Scan Jobs are stateless (they pull the image layers from the registry and
   # talk to the Trivy server), so they can run on either node. Prefer pi5:
-  # more memory, and the layers unpacked into the Job's emptyDir (under
-  # /var/lib/kubelet) go to pi5's SSD instead of the Pi 4's SD card, once
-  # pi5's /var/lib/kubelet is on the NVMe (docs/node-provisioning.md). The scheduler only looks at requests,
-  # so a Job goes to the Pi 4 only when pi5 can't fit its requests.
+  # more memory. The image layers a Job downloads go to its /tmp emptyDir
+  # (under /var/lib/kubelet, on the node's SD card); trivy-operator has no way
+  # to move them (no TMPDIR for scan Jobs: aquasecurity/trivy-operator#2795).
+  # The scheduler only looks at requests, so a Job goes to the Pi 4 only when
+  # pi5 can't fit its requests.
   scanJobAffinity:
     nodeAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
