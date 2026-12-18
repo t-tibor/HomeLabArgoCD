@@ -167,6 +167,7 @@ Reviewing a Renovate PR (minor, major and digest updates, and k3s and Argo CD pa
 
 - **A folder in `manifests/` doesn't mean the app is deployed.** Only files in `apps/` are deployed. `manifests/openclaw/` is a leftover from an app that was removed.
 - **Namespaces** are usually created by `CreateNamespace=true`, but some apps also ship an explicit `Namespace` manifest (e.g. `manifests/smart-home/ns.yaml`). Both work.
+- **Every container gets CPU and memory requests sized from its real usage.** The scheduler places pods by requests, not by actual use, so a pod without requests looks free. New apps get requests too; see [docs/resources.md](docs/resources.md) for the rules and queries.
 - **Cluster-facing tooling is kept locked down.** `mcp-k8s` runs with `read_only` and `disable_destructive` set in its config file (`manifests/mcp-k8s/03-config.yaml`), a restricted `securityContext`, is bound only to the built-in `view` ClusterRole and has a NetworkPolicy. Keep that posture for similar tools. `trivy-operator` follows it as far as a scanner can: it needs cluster-wide read access to workloads and RBAC objects and creates scan Jobs in its own namespace, but it has no access to Secrets outside `trivy-system`, everything runs non-root with all capabilities dropped, and a NetworkPolicy limits ingress. The one deliberate exception is `system-upgrade-controller`: to replace the k3s binary it needs cluster-wide rights on nodes and Jobs, and its upgrade Jobs run privileged with the host root mounted. The controller Deployment itself runs non-root with all capabilities dropped, and a NetworkPolicy blocks all ingress to it.
 
 ## Using the MCP servers
@@ -233,6 +234,7 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.
 - [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, how its login token is tied to its ServiceAccount, and the Trivy plugin (vulnerability dashboard).
+- [docs/resources.md](docs/resources.md): how CPU and memory requests and limits are chosen (from real usage in Prometheus), the queries to re-check them, and the values measured in December 2026.
 - [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
 - [docs/immich-auth.md](docs/immich-auth.md): Immich login: Cloudflare Access as OIDC provider (one Google login for the family on the web), the service token that lets the owner's mobile app through Access, and linking existing users.
 - [docs/oidc-explained.md](docs/oidc-explained.md): OIDC from the basics (OAuth vs OIDC, JWTs, the authorization code flow and why each step exists), walked through on the Immich login request by request.

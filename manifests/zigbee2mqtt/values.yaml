@@ -15,6 +15,14 @@ statefulset:
   # only on the node with the USB adapter connected
   nodeSelector:
     hw: zigbee-bridge
+  # The chart default (600Mi / 200m) is about five times what zigbee2mqtt
+  # uses (~115 MiB, ~20m CPU). See docs/resources.md.
+  resources:
+    requests:
+      memory: 160Mi
+      cpu: 25m
+    limits:
+      memory: 384Mi
   # -- Additional volumeMounts to the server main container
   volumeMounts:
     - mountPath: /dev/serial/by-id/usb-Texas_Instruments_TI_CC2531_USB_CDC___0X00124B001CCC69D0-if00
