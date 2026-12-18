@@ -3,22 +3,20 @@
 # dynamic volume is enough (README -> Storage).
 #
 # This PVC is also what keeps the Trivy server on pi5 (the chart has no
-# server-only nodeSelector, see values.yaml). The selected-node annotation makes
-# local-path create the volume on pi5 right away instead of on whichever node
-# the pod lands on first; the volume then gets node affinity for pi5, so the
-# scheduler only places the server pod there, and its database volume
-# (data-trivy-server-0) is created on pi5 too.
+# server-only nodeSelector, see values.yaml). Its StorageClass, local-path-ssd,
+# only provisions on storage=ssd nodes, and the resulting volume is pinned to
+# the node it was created on, so the scheduler only places the server pod on
+# pi5. The server's database volume (data-trivy-server-0, plain local-path)
+# then gets created on pi5 too.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: trivy-server-tmp
   namespace: trivy-system
-  annotations:
-    volume.kubernetes.io/selected-node: pi5
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: local-path
+  storageClassName: local-path-ssd
   resources:
     requests:
       storage: 2Gi
