@@ -18,18 +18,17 @@ kubeScheduler:
 
 prometheus:
   prometheusSpec:
-    # Data on the SSD: pinned to pi5, where `local-path` volumes are created
-    # under /data (the SSD). Metrics can be rebuilt, so a dynamic volume is
-    # enough (README → Storage).
-    nodeSelector:
-      storage: ssd
+    # Data on the SSD through the volume, not a nodeSelector: `local-path-ssd`
+    # only creates volumes on storage=ssd nodes (pi5), and a local-path volume
+    # is tied to its node, so Prometheus always starts on pi5. Metrics can be
+    # rebuilt, so a dynamic volume is enough (README → Storage).
     retention: 10d
     # Whichever limit is hit first wins; keeps the volume from filling up.
     retentionSize: 8GB
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: local-path
+          storageClassName: local-path-ssd
           accessModes:
             - ReadWriteOnce
           resources:
