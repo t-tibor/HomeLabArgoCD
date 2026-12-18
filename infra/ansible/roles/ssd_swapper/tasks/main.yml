@@ -22,30 +22,24 @@
   changed_when: false
   check_mode: false
 
-# Formatting is left to a person (it erases the partition). A partition that's
-# still mounted (e.g. the old /var/log before the RAM-logging reboot) is
-# skipped for now; an unmounted one that isn't swap yet stops the play.
+# Formatting is left to a person (it erases the partition), and so is freeing
+# a partition that is still mounted.
+- name: Check that the swap partition is not mounted
+  ansible.builtin.fail:
+    msg: >-
+      The partition UUID={{ ssd_swapper_partition }} is mounted at
+      {{ (ansible_facts.mounts | selectattr('uuid', 'equalto', ssd_swapper_partition) | first).mount }}.
+      Free it and format it as swap first (mkswap, keeping its UUID).
+  when: ssd_swapper_partition in (ansible_facts.mounts | map(attribute='uuid') | list)
+
 - name: Check that the swap partition is formatted as swap
   ansible.builtin.fail:
     msg: >-
       The partition UUID={{ ssd_swapper_partition }} is {{ ssd_swapper_type.stdout }},
-      not swap. Format it with mkswap, keeping its UUID, see
-      docs/node-provisioning.md → SD card wear (pi5).
-  when:
-    - ssd_swapper_type.stdout != 'swap'
-    - ssd_swapper_partition not in (ansible_facts.mounts | map(attribute='uuid') | list)
-
-- name: Note that swap waits for the partition to be free
-  ansible.builtin.debug:
-    msg: >-
-      UUID={{ ssd_swapper_partition }} is still mounted; swap is set up on a
-      later run, after it is unmounted and formatted as swap.
-  when:
-    - ssd_swapper_type.stdout != 'swap'
-    - ssd_swapper_partition in (ansible_facts.mounts | map(attribute='uuid') | list)
+      not swap. Format it with mkswap, keeping its UUID.
+  when: ssd_swapper_type.stdout != 'swap'
 
 - name: Set up swap on the partition
-  when: ssd_swapper_type.stdout == 'swap'
   block:
     - name: Keep the swap partition in /etc/fstab
       ansible.builtin.lineinfile:

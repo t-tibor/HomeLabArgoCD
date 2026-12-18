@@ -6,7 +6,11 @@
     that:
       - k3s_node_role in ['server', 'agent']
       - k3s_node_role == 'server' or k3s_node_server_url is match('https://')
-    fail_msg: Set k3s_node_role to server or agent, and k3s_node_server_url for agents.
+      - k3s_node_plans_file | length > 0
+      - k3s_node_role == 'server' or k3s_node_token_file | length > 0
+    fail_msg: >-
+      Set k3s_node_role to server or agent, k3s_node_plans_file, and for agents
+      k3s_node_server_url and k3s_node_token_file.
 
 # The Raspberry Pi kernel may start with the memory cgroup controller
 # disabled; the kubelet refuses to start without it. Only touched when it's
@@ -140,9 +144,9 @@
   ansible.builtin.meta: flush_handlers
 
 # k3s applies node-label only when the node first registers, so labels
-# changed later (in a role or host_vars) would never reach the cluster.
-# Reconcile them with kubectl from the machine running Ansible (uses your
-# current kubeconfig context).
+# changed later (in a role or host_vars) would never reach the cluster, and
+# removed ones would stay. Reconcile them with kubectl from the machine running
+# Ansible (uses your current kubeconfig context).
 - name: Wait for the node to be Ready
   ansible.builtin.command: >-
     kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
@@ -156,14 +160,52 @@
   register: k3s_node_ready
   until: k3s_node_ready.rc == 0
 
+- name: Read the node's labels and annotations
+  ansible.builtin.command: kubectl get node {{ inventory_hostname }} -o json
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  when: k3s_node_label_with_kubectl
+  register: k3s_node_object
+
+# Keys this role set on an earlier run (from the annotation) that no role or
+# variable sets now are removed; labels it never set are left alone.
+- name: Work out which labels to set and which to remove
+  ansible.builtin.set_fact:
+    k3s_node_labels_to_remove: >-
+      {{ (k3s_node_previous_label_keys | difference(k3s_node_all_labels.keys() | list))
+         | select('in', k3s_node_current_labels) | sort }}
+    k3s_node_label_keys: "{{ k3s_node_all_labels.keys() | list | sort | join(',') }}"
+    k3s_node_previous_label_keys_str: "{{ k3s_node_previous_label_keys | sort | join(',') }}"
+  vars:
+    k3s_node_metadata: "{{ (k3s_node_object.stdout | from_json).metadata }}"
+    k3s_node_current_labels: "{{ k3s_node_metadata.labels | default({}) }}"
+    k3s_node_previous_label_keys: >-
+      {{ (k3s_node_metadata.annotations | default({})).get(k3s_node_managed_labels_annotation, '')
+         | split(',') | select | list }}
+  when: k3s_node_label_with_kubectl
+
 - name: Apply the node labels
   ansible.builtin.command: >-
     kubectl label node {{ inventory_hostname }} --overwrite
     {% for key, value in k3s_node_all_labels | dictsort %}{{ key }}={{ value }} {% endfor %}
+    {% for key in k3s_node_labels_to_remove %}{{ key }}- {% endfor %}
   delegate_to: localhost
   become: false
   register: k3s_node_label
   changed_when: "'not labeled' not in k3s_node_label.stdout"
   when:
     - k3s_node_label_with_kubectl
-    - k3s_node_all_labels
+    - (k3s_node_all_labels | length > 0) or (k3s_node_labels_to_remove | length > 0)
+
+- name: Record which labels this role manages
+  ansible.builtin.command: >-
+    kubectl annotate node {{ inventory_hostname }} --overwrite
+    {{ k3s_node_managed_labels_annotation }}={{ k3s_node_label_keys }}
+  delegate_to: localhost
+  become: false
+  changed_when: true
+  when:
+    - k3s_node_label_with_kubectl
+    - k3s_node_label_keys != k3s_node_previous_label_keys_str

@@ -2,3 +2,9 @@
 # infra/cloud-init/raspberrypi4b/user-data; pi5 was set up by hand with it.
 # Override per node in host_vars if a node is set up differently.
 ansible_user: pi
+
+# Files the k3s_node role reads on the machine running Ansible, from this repo.
+k3s_node_plans_file: "{{ playbook_dir }}/../../manifests/system-upgrade-controller/plans.yaml"
+# The agent join token: never committed. Copy it into this gitignored file
+# (see docs/node-provisioning.md). Not needed for servers.
+k3s_node_token_file: "{{ playbook_dir }}/../../.local/k3s-token"
