@@ -113,7 +113,7 @@ ssh pi@pi4 sudo poweroff
 
 **5. Flash the new card** with Raspberry Pi Imager: *Raspberry Pi OS Lite (64-bit)*, Trixie or newer, with OS customisation: hostname `pi4`, user `pi`, SSH with your public key only (no password login), timezone `Europe/Budapest`. Imager writes these into `user-data` on the card's boot partition; nothing else is needed on the card, the playbook adds `pi` to the `i2c` and `dialout` groups. Ethernet works without anything else; set Wi-Fi in Imager if you need it.
 
-If you change the hostname here, also change it in [inventory.yml](../infra/ansible/inventory.yml) and [site.yml](../infra/ansible/site.yml), and move zigbee2mqtt's volume before step 8 (see [Renaming the Pi 4](#renaming-the-pi-4)).
+If you change the hostname here, also change it in [inventory.yml](../infra/ansible/inventory.yml) and [site.yml](../infra/ansible/site.yml), and follow [Renaming the Pi 4](#renaming-the-pi-4) for zigbee2mqtt's volume (after step 4 and in step 7).
 
 **6. Boot the Pi 4** with the new card and the Zigbee adapter plugged in. After a couple of minutes:
 ```bash
@@ -145,57 +145,31 @@ In the zigbee2mqtt frontend, the devices should be listed and report again. The 
 
 ## Renaming the Pi 4
 
-The Pi 4 was called `raspberrypi4b` until the move to the 64 GB card in December 2026, when it became `pi4` (`ssh pi@pi4`). The Kubernetes node name is the hostname, so the Node object is `pi4` now too. Nothing in `apps/` or `manifests/` uses the node name (zigbee2mqtt is placed by the `hw=zigbee-bridge` label), but zigbee2mqtt's `local-path` PersistentVolume is pinned to the old name: its `nodeAffinity` says `kubernetes.io/hostname In [raspberrypi4b]`, and that field can't be changed. Until the volume is recreated for the new name, zigbee2mqtt stays `Pending` on the renamed node.
+The Pi 4 was called `raspberrypi4b` until the move to the 64 GB card in December 2026, when it became `pi4` (`ssh pi@pi4`). The Kubernetes node name is the hostname, so the Node object is `pi4` now too. Nothing in `apps/` or `manifests/` uses the node name (zigbee2mqtt is placed by the `hw=zigbee-bridge` label), but zigbee2mqtt's `local-path` PersistentVolume is pinned to the old name (`nodeAffinity` on `kubernetes.io/hostname`, which can't be changed). So the old claim and volume are deleted, and `local-path` creates a new volume on the renamed node when zigbee2mqtt is scheduled there. The data comes from the backup (step 3), put into the new volume's folder before zigbee2mqtt first starts.
 
-Do this after the old Node object is deleted (step 4) and before the playbook joins the renamed node (step 8), so zigbee2mqtt can't be scheduled in between. The data itself stays where it is: the folder under `/data/local-path-storage-provisioner/` keeps its name, only the Kubernetes objects change.
+zigbee2mqtt must not start on an empty folder: its data folder holds the coordinator backup and settings that aren't in the Helm values, and without them it can form a new Zigbee network, after which every device has to be paired again.
 
+**After step 4** (the old Node object is gone), delete the claim and the volume:
 ```bash
 PV=$(kubectl -n smart-home get pvc data-volume-zigbee2mqtt-0 -o jsonpath='{.spec.volumeName}')
-kubectl get pv "$PV" -o yaml > .local/zigbee2mqtt-pv-old.yaml   # keep, for the path and size
-# Keep the volume's folder when the PV is deleted (the default policy would delete it).
+kubectl get pv "$PV" -o yaml > .local/zigbee2mqtt-pv-old.yaml   # the old folder name is in spec.local.path
+# Retain: otherwise local-path tries to delete the folder on a node that no longer exists.
 kubectl patch pv "$PV" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
-# Delete the claim and the pod; the StatefulSet recreates both, and the new claim
-# waits (Pending), because no node has hw=zigbee-bridge yet.
-kubectl -n smart-home delete pvc data-volume-zigbee2mqtt-0 --wait=false
-kubectl -n smart-home delete pod zigbee2mqtt-0
+kubectl -n smart-home delete pvc data-volume-zigbee2mqtt-0
+kubectl -n smart-home delete pod zigbee2mqtt-0     # the StatefulSet recreates the pod and an empty claim
 kubectl delete pv "$PV"
-kubectl -n smart-home get pvc data-volume-zigbee2mqtt-0   # Pending, no VOLUME
+kubectl -n smart-home get pvc data-volume-zigbee2mqtt-0 -o jsonpath='{.metadata.uid}{"\n"}'   # Pending; note the uid
 ```
+`local-path` names the new volume's folder `pvc-<claim uid>_smart-home_data-volume-zigbee2mqtt-0` (the default `pathPattern`), and only creates it if it is missing.
 
-Then create the same volume for the new name, reserved for that claim (`claimRef`), so the scheduler binds it instead of `local-path` creating an empty one. Take `path` and `storage` from `.local/zigbee2mqtt-pv-old.yaml`:
+**In step 7**, restore the backup and rename the old folder to that name, so the new volume starts with the old data:
 ```bash
-kubectl apply -f - <<'YAML'
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: <PV name from the old file>
-  annotations:
-    pv.kubernetes.io/provisioned-by: rancher.io/local-path
-    local.path.provisioner/selected-node: pi4
-spec:
-  accessModes: [ReadWriteOnce]
-  capacity:
-    storage: 500Mi
-  claimRef:
-    namespace: smart-home
-    name: data-volume-zigbee2mqtt-0
-  local:
-    path: /data/local-path-storage-provisioner/<folder from the old file>
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: kubernetes.io/hostname
-              operator: In
-              values: [pi4]
-  persistentVolumeReclaimPolicy: Delete
-  storageClassName: local-path
-  volumeMode: Filesystem
-YAML
+cat .local/pi4-backup-*.tgz | ssh pi@pi4 'sudo tar -C / -xzf - data'
+ssh pi@pi4 'cd /data/local-path-storage-provisioner && sudo mv pvc-<old uid>_smart-home_data-volume-zigbee2mqtt-0 pvc-<new uid>_smart-home_data-volume-zigbee2mqtt-0 && ls'
 ```
-The annotations make `local-path` treat it as one of its own volumes, so it deletes the folder if the claim is ever deleted, as before. Then go on with step 8; in step 9, `kubectl -n smart-home get pvc` shows the claim `Bound` to this volume.
+Don't delete or recreate the claim after this: a new claim has a new uid, and its folder would be empty. In step 9, `kubectl get pv -o wide` shows the new volume on `pi4`, and the zigbee2mqtt frontend lists the devices.
 
-**Rolling back to the old card** after this: its hostname is still `raspberrypi4b`, so do the same with `raspberrypi4b` in place of `pi4`, then `kubectl label node raspberrypi4b hw=zigbee-bridge`.
+**Rolling back to the old card** after this: its hostname is still `raspberrypi4b` and its folder has the old uid. Do the same there: rename the folder on the old card to the current claim's uid before it rejoins, then `kubectl label node raspberrypi4b hw=zigbee-bridge`.
 
 ## pi5 (control plane)
 
