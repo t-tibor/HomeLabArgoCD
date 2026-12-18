@@ -5,3 +5,8 @@ zigbee_bridge_k3s_node_labels:
   hw: zigbee-bridge
 # Where the adapter shows up. zigbee2mqtt mounts it by its by-id path.
 zigbee_bridge_adapter_dir: /dev/serial/by-id
+# Users added to the dialout group, to reach the adapter's serial port without
+# sudo, e.g. to debug it (the SSH user Ansible logs in with). zigbee2mqtt
+# itself runs in a pod and doesn't need this.
+zigbee_bridge_users:
+  - "{{ ansible_user }}"

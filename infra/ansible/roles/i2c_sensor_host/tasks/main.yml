@@ -16,3 +16,12 @@
   when: i2c_sensor_host_i2c.stdout | trim != '0'
   changed_when: true
   notify: Reboot
+
+# The i2c group (created by Raspberry Pi OS) may open /dev/i2c-*, e.g. for
+# i2cdetect without sudo.
+- name: Let the admin user use the I2C bus
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: i2c
+    append: true
+  loop: "{{ i2c_sensor_host_users }}"

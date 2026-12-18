@@ -2,7 +2,7 @@
 
 GitOps configuration for a two-node Raspberry Pi [k3s](https://k3s.io/) cluster at home, deployed by [Argo CD](https://argo-cd.readthedocs.io/).
 
-This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions, plus the OS and k3s setup of both nodes in [infra/](infra/) (cloud-init and Ansible, see [docs/node-provisioning.md](docs/node-provisioning.md)).
+This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions, plus the OS and k3s setup of both nodes in [infra/](infra/) (an Ansible playbook, see [docs/node-provisioning.md](docs/node-provisioning.md)).
 
 New here? Read [How it works](#how-it-works) first, then [Making changes](#making-changes).
 
@@ -34,7 +34,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
-- **`infra/`** is not read by Argo CD. It sets up the nodes themselves: first-boot settings for cloud-init (Pi 4) and an Ansible playbook that you run from a laptop, with one role per capability (`base_node`, `ram_logging_node`, `zigbee_bridge`, `ssd_storage_node`, `k3s_node`, ...), listed per node in `site.yml`. See [docs/node-provisioning.md](docs/node-provisioning.md).
+- **`infra/`** is not read by Argo CD. It sets up the nodes themselves with an Ansible playbook that you run from a laptop, with one role per capability (`base_node`, `ram_logging_node`, `zigbee_bridge`, `ssd_storage_node`, `k3s_node`, ...), listed per node in `site.yml`. See [docs/node-provisioning.md](docs/node-provisioning.md).
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
@@ -227,7 +227,7 @@ kubectl create secret tls argocd-tls \
 
 Longer how-tos and background notes that don't fit in this README go into the [docs/](docs/) folder, one Markdown file per topic, linked from here:
 
-- [docs/node-provisioning.md](docs/node-provisioning.md): setting up the Pi 4 from code (cloud-init + Ansible): OS settings, k3s agent, node labels, and moving it to a new SD card without losing zigbee2mqtt's data.
+- [docs/node-provisioning.md](docs/node-provisioning.md): setting up the Pi 4 from code (Raspberry Pi Imager + Ansible): OS settings, k3s agent, node labels, and moving it to a new SD card without losing zigbee2mqtt's data.
 - [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes through system-upgrade-controller Plans (a Renovate PR), one minor version at a time, with the manual procedure and rollback as fallback.
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.

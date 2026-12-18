@@ -13,3 +13,10 @@
     fail_msg: >-
       Nothing in {{ zigbee_bridge_adapter_dir }}: plug the Zigbee adapter in
       before running the playbook.
+
+- name: Let the admin user use the adapter's serial port
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: dialout
+    append: true
+  loop: "{{ zigbee_bridge_users }}"

@@ -1,0 +1,4 @@
+# Users added to the i2c group, to read the sensor without sudo (the SSH user
+# Ansible logs in with).
+i2c_sensor_host_users:
+  - "{{ ansible_user }}"

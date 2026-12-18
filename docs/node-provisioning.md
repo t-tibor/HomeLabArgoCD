@@ -1,12 +1,12 @@
 # Node provisioning
 
-Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`raspberrypi4b`, k3s agent) that covers a full reinstall (new SD card, broken card): flash, copy one file, run one command. For pi5 (k3s server, control plane) Ansible manages the settings of the running node; a reinstall of pi5 is a new cluster and is not automated yet (see [pi5](#pi5-control-plane)).
+Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`raspberrypi4b`, k3s agent) that covers a full reinstall (new SD card, broken card): flash with Raspberry Pi Imager, run one command. For pi5 (k3s server, control plane) Ansible manages the settings of the running node; a reinstall of pi5 is a new cluster and is not automated yet (see [pi5](#pi5-control-plane)).
 
 | What | Where | Applied by |
 |---|---|---|
-| Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
+| Hostname, admin user `pi`, SSH key, timezone (Pi 4) | Raspberry Pi Imager's OS customisation, not in Git | cloud-init, on first boot |
 | OS packages and updates (both nodes) | [base_node](../infra/ansible/roles/base_node/) | Ansible, from your laptop |
-| Capabilities, one role each (see [Roles](#roles)): logs in RAM, SD card mount options, I2C sensors, Zigbee adapter, NVMe SSD, swap on the SSD | [roles/](../infra/ansible/roles/), settings in each role's `defaults/main.yml` | Ansible, from your laptop |
+| Capabilities, one role each (see [Roles](#roles)): logs in RAM, SD card mount options, I2C sensors, Zigbee adapter, NVMe SSD, swap on the SSD; the groups `pi` needs for the hardware (`i2c`, `dialout`) | [roles/](../infra/ansible/roles/), settings in each role's `defaults/main.yml` | Ansible, from your laptop |
 | k3s install, memory cgroup, `/data` for local-path volumes, `/etc/rancher/k3s/config.yaml`, node labels | [k3s_node](../infra/ansible/roles/k3s_node/), labels and settings from the capability roles | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
@@ -73,14 +73,14 @@ ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
    pip install -r infra/ansible/requirements.txt
    ```
    `kubectl` must be installed and pointing at this cluster.
-2. Put your SSH **public** key into [user-data](../infra/cloud-init/raspberrypi4b/user-data) in place of `REPLACE_WITH_YOUR_PUBLIC_KEY`, and commit it (a public key is not a secret). Both nodes use the user `pi`; to use another one, change it there and `ansible_user` in [group_vars/all.yml](../infra/ansible/group_vars/all.yml).
+2. Both nodes use the user `pi` ([group_vars/all.yml](../infra/ansible/group_vars/all.yml) → `ansible_user`); to use another one, change it there and in Raspberry Pi Imager. Ansible needs `sudo` without a password for it; if it asks for one, add `--ask-become-pass` (`-K`).
 3. Copy the join token from the current Pi 4, and check the server URL:
    ```bash
    mkdir -p .local
    ssh raspberrypi4b "sudo sh -c '. /etc/systemd/system/k3s-agent.service.env && echo \$K3S_TOKEN'" > .local/k3s-token
    ssh raspberrypi4b sudo grep K3S_URL /etc/systemd/system/k3s-agent.service.env
    ```
-   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml) (currently `https://pi5:6443`). Don't use a `.local` name there: k3s can't resolve mDNS names ([k3s#2085](https://github.com/k3s-io/k3s/issues/2085)). The new node must resolve the name on its own (router DNS), because cloud-init rewrites `/etc/hosts` and drops any entry added by hand; check with `ssh raspberrypi4b 'grep pi5 /etc/hosts'`, and if it is there, use pi5's IP instead. The playbook checks that the node reaches the server before installing k3s. If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
+   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml) (currently `https://pi5:6443`). Don't use a `.local` name there: k3s can't resolve mDNS names ([k3s#2085](https://github.com/k3s-io/k3s/issues/2085)). The new node must resolve the name on its own (router DNS), because cloud-init (set up by Imager) can rewrite `/etc/hosts` and drop any entry added by hand; check with `ssh raspberrypi4b 'grep pi5 /etc/hosts'`, and if it is there, use pi5's IP instead. The playbook checks that the node reaches the server before installing k3s. If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
 
 ## Moving the Pi 4 to a new SD card
 
@@ -111,7 +111,7 @@ kubectl delete node raspberrypi4b
 ssh raspberrypi4b sudo poweroff
 ```
 
-**5. Flash the new card** with Raspberry Pi Imager: *Raspberry Pi OS Lite (64-bit)*, Trixie or newer, **without** OS customisation (it would write its own `user-data`). Then copy [user-data](../infra/cloud-init/raspberrypi4b/user-data) onto the card's boot partition (`bootfs`), replacing the file there. Ethernet works without anything else; for Wi-Fi, edit `network-config` on the card (don't commit the password).
+**5. Flash the new card** with Raspberry Pi Imager: *Raspberry Pi OS Lite (64-bit)*, Trixie or newer, with OS customisation: hostname `raspberrypi4b`, user `pi`, SSH with your public key only (no password login), timezone `Europe/Budapest`. Imager writes these into `user-data` on the card's boot partition; nothing else is needed on the card, the playbook adds `pi` to the `i2c` and `dialout` groups. Ethernet works without anything else; set Wi-Fi in Imager if you need it.
 
 **6. Boot the Pi 4** with the new card and the Zigbee adapter plugged in. After a couple of minutes:
 ```bash
@@ -144,7 +144,7 @@ In the zigbee2mqtt frontend, the devices should be listed and report again. The 
 ## pi5 (control plane)
 
 pi5 was set up by hand before this existed. Ansible now manages its packages and k3s config, but:
-- **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with a cloud-init file for it and mounting the SSD at `/data`.
+- **It doesn't install k3s on pi5 while k3s is there.** It only would on a freshly installed pi5, and that creates a **new, empty cluster**: the Pi 4 would have to rejoin with the new token, and Argo CD, the secrets and the static PersistentVolumes would have to be set up again ([README → Bootstrapping](../README.md#bootstrapping-a-new-cluster)), or the k3s database restored from a backup ([docs/k3s-upgrade.md](k3s-upgrade.md), step 8 of *Before merging*). A tested reinstall procedure for pi5 is still to do, together with mounting the SSD at `/data`.
 - Its settings ([group_vars/k3s_servers.yml](../infra/ansible/group_vars/k3s_servers.yml) for k3s, [host_vars/pi5.yml](../infra/ansible/host_vars/pi5.yml) for the NVMe partitions, [ssd_storage_node](../infra/ansible/roles/ssd_storage_node/defaults/main.yml) for the `storage=ssd` label) were taken from the node in December 2026: SSH user `pi`, `config.yaml` with only `disable: [local-storage]`, and the three NVMe partitions in `/etc/fstab` (`/var/log`, `/var/lib/rancher`, `/data`; the `/var/log` one becomes swap, see [SD card wear (pi5)](#sd-card-wear-pi5)). The first run adds `node-label: [storage=ssd]` to `config.yaml`, which restarts k3s once (the label is already on the node, so nothing else changes).
 - Not managed by Ansible (yet): Raspberry Pi OS Bookworm itself (the Pi 4 gets Trixie on reinstall), the Pi 4's 512 MB swap file on the SD card (`dphys-swapfile`), and a **PostgreSQL server installed directly on pi5** (`postgresql.service`, outside the cluster). Check whether it's still used before a reinstall.
 - Git (its roles and `group_vars`) must hold **every** setting of pi5's `config.yaml`, or a run removes it. Before changing k3s settings by hand there, or after a while, compare again with the read-only [collect-node-info.sh](../infra/scripts/collect-node-info.sh):

@@ -1,6 +1,7 @@
-# SSH user on both nodes: `pi`. On the Pi 4 it is created on first boot by
-# infra/cloud-init/raspberrypi4b/user-data; pi5 was set up by hand with it.
-# Override per node in host_vars if a node is set up differently.
+# SSH user on both nodes: `pi`. On the Pi 4 it is created by Raspberry Pi
+# Imager's OS customisation; pi5 was set up by hand with it. The roles add it
+# to the groups their hardware needs (i2c, dialout). Override per node in
+# host_vars if a node is set up differently.
 ansible_user: pi
 
 # Files the k3s_node role reads on the machine running Ansible, from this repo.
