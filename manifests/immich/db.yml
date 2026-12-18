@@ -58,12 +58,15 @@ spec:
           volumeMounts:
             - name: pgdata
               mountPath: /var/lib/postgresql/data
+          # Sized from Prometheus (Dec 2026): ~175 MiB typical, 232 MiB peak,
+          # a few millicores of CPU. The old 3Gi request reserved more than a
+          # third of pi5 for nothing. See docs/resources.md.
           resources:
             requests:
-              memory: "3Gi"
-              cpu: "250m"
+              memory: "256Mi"
+              cpu: "50m"
             limits:
-              memory: "6Gi"
+              memory: "1Gi"
               cpu: "800m"
       restartPolicy: Always
   volumeClaimTemplates:

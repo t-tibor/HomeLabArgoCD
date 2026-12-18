@@ -23,6 +23,14 @@ prometheus:
     # enough (README → Storage).
     nodeSelector:
       storage: ssd
+    # ~860 MiB typical, 1.06 GiB peak, ~90m CPU (Dec 2026). See
+    # docs/resources.md.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
     retention: 10d
     # Whichever limit is hit first wins; keeps the volume from filling up.
     retentionSize: 8GB
@@ -37,6 +45,21 @@ prometheus:
               storage: 10Gi
 
 grafana:
+  # ~540 MiB typical. See docs/resources.md.
+  resources:
+    requests:
+      cpu: 150m
+      memory: 576Mi
+    limits:
+      memory: 1Gi
+  # Applies to both sidecars (dashboards, datasources): ~85 MiB each.
+  sidecar:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits:
+        memory: 256Mi
   # The chart would generate a random admin password and keep it with a Helm
   # `lookup`, which Argo CD does not support: the password would change on
   # every sync. The admin login comes from a Secret created by hand instead
@@ -45,3 +68,39 @@ grafana:
     existingSecret: grafana-admin
     userKey: admin-user
     passwordKey: admin-password
+
+# Requests sized from Prometheus (Dec 2026), see docs/resources.md. Without
+# them the Prometheus Operator gives Alertmanager a 200Mi request (it uses
+# ~35 MiB) and the other pods request nothing.
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 48Mi
+      limits:
+        memory: 128Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 48Mi
+    limits:
+      memory: 128Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi

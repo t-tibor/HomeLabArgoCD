@@ -27,6 +27,15 @@ phpClientHttpsFix:
 internalDatabase:
   enabled: true
 
+# Nextcloud container. ~270 MiB typical, 435 MiB peak (Dec 2026). The limit
+# leaves room for preview generation and large uploads. See docs/resources.md.
+resources:
+  requests:
+    cpu: 25m
+    memory: 320Mi
+  limits:
+    memory: 1536Mi
+
 service:
   type: NodePort
   nodePort: 32284

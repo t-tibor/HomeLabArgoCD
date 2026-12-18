@@ -15,3 +15,11 @@ serviceMonitor:
   enabled: true
   labels:
     release: prometheus-stack
+
+# Sized from Prometheus (Dec 2026): ~80 MiB. See docs/resources.md.
+resources:
+  requests:
+    cpu: 10m
+    memory: 96Mi
+  limits:
+    memory: 256Mi

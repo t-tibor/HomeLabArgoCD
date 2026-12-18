@@ -71,7 +71,7 @@ securityContext:
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
+    memory: 288Mi
   limits:
     cpu: 500m
     memory: 512Mi
@@ -164,8 +164,8 @@ trivy:
   server:
     resources:
       requests:
-        cpu: 50m
-        memory: 256Mi
+        cpu: 10m
+        memory: 96Mi
       limits:
         cpu: "1"
         memory: 1Gi
