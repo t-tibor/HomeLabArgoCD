@@ -5,9 +5,9 @@ Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`
 | What | Where | Applied by |
 |---|---|---|
 | Hostname, admin user, SSH key, timezone (Pi 4) | [infra/cloud-init/raspberrypi4b/user-data](../infra/cloud-init/raspberrypi4b/user-data) | cloud-init, on first boot |
-| OS packages and updates, memory cgroup, `/data` (both nodes) | [base_node](../infra/ansible/roles/base_node/) | Ansible, from your laptop |
+| OS packages and updates (both nodes) | [base_node](../infra/ansible/roles/base_node/) | Ansible, from your laptop |
 | Capabilities, one role each (see [Roles](#roles)): logs in RAM, SD card mount options, I2C sensors, Zigbee adapter, NVMe SSD, swap on the SSD | [roles/](../infra/ansible/roles/), settings in each role's `defaults/main.yml` | Ansible, from your laptop |
-| k3s install, `/etc/rancher/k3s/config.yaml`, node labels | [k3s_node](../infra/ansible/roles/k3s_node/), labels and settings from the capability roles | Ansible, from your laptop |
+| k3s install, memory cgroup, `/data` for local-path volumes, `/etc/rancher/k3s/config.yaml`, node labels | [k3s_node](../infra/ansible/roles/k3s_node/), labels and settings from the capability roles | Ansible, from your laptop |
 | Which node is server or agent, SSH names | [inventory.yml](../infra/ansible/inventory.yml), [group_vars/](../infra/ansible/group_vars/) | Ansible |
 | k3s join token | `.local/k3s-token` (gitignored) | read by Ansible, never committed |
 
@@ -19,14 +19,14 @@ Each role is one capability, named for what the node is once it has it. [site.ym
 
 | Role | The node... | pi5 | Pi 4 |
 |---|---|:-:|:-:|
-| [base_node](../infra/ansible/roles/base_node/) | is a Raspberry Pi OS 64-bit node: package upgrades, `unattended-upgrades`, memory cgroup, `/data` | ✓ | ✓ |
+| [base_node](../infra/ansible/roles/base_node/) | is a Raspberry Pi OS 64-bit node: package upgrades, `unattended-upgrades` | ✓ | ✓ |
 | [lazy_sd_writer](../infra/ansible/roles/lazy_sd_writer/defaults/main.yml) | writes to its SD card root filesystem in batches (`commit=60,noatime,lazytime`) | | ✓ |
 | [ram_logging_node](../infra/ansible/roles/ram_logging_node/defaults/main.yml) | keeps the journal and all of `/var/log` in RAM, with small pod logs | ✓ | ✓ |
 | [i2c_sensor_host](../infra/ansible/roles/i2c_sensor_host/) | has sensors on the I2C bus (BME280): I2C on, `i2c-tools` | | ✓ |
 | [zigbee_bridge](../infra/ansible/roles/zigbee_bridge/defaults/main.yml) | has the Zigbee USB adapter: label `hw=zigbee-bridge`, checks the adapter is plugged in | | ✓ |
 | [ssd_storage_node](../infra/ansible/roles/ssd_storage_node/defaults/main.yml) | keeps k3s and `/data` on an NVMe SSD: label `storage=ssd` | ✓ | |
 | [ssd_swapper](../infra/ansible/roles/ssd_swapper/defaults/main.yml) | swaps to a partition on the SSD, not a file on the SD card | ✓ | |
-| [k3s_node](../infra/ansible/roles/k3s_node/) | runs k3s (server or agent, from the inventory group); last in every play | ✓ | ✓ |
+| [k3s_node](../infra/ansible/roles/k3s_node/) | runs k3s (server or agent, from the inventory group): memory cgroup, `/data` for local-path volumes (`k3s_node_local_path_dir`), install, config, labels; last in every play | ✓ | ✓ |
 
 - **Settings** are in each role's `defaults/main.yml`; override one for a single node in `host_vars/<node>.yml`. Values tied to one machine's hardware have no default and live only in `host_vars` (pi5's NVMe partition UUIDs, `ssd_storage_node_mounts`). Variables start with the role's name (`ram_logging_node_tmpfs_size`).
 - **Labels and k3s settings belong to the role that needs them.** A role puts its node labels in `<role>_k3s_node_labels` and its `config.yaml` keys in `<role>_k3s_node_config` (e.g. `zigbee_bridge_k3s_node_labels: {hw: zigbee-bridge}`, `ram_logging_node_k3s_node_config` with the pod log `kubelet-arg`). `k3s_node` merges all of them (lists are appended), so taking a role off a node also takes its label and settings with it. Settings of no particular capability go in `k3s_node_labels` / `k3s_node_config` in `group_vars` or `host_vars` (the server's `disable: [local-storage]` is in [group_vars/k3s_servers.yml](../infra/ansible/group_vars/k3s_servers.yml)).
