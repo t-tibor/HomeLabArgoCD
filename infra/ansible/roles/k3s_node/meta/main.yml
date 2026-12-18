@@ -1,0 +1,4 @@
+# Uses base_node's Reboot handler (memory cgroup); listing base_node first in
+# the play (site.yml) runs it once.
+dependencies:
+  - role: base_node

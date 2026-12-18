@@ -2,7 +2,7 @@
 
 GitOps configuration for a two-node Raspberry Pi [k3s](https://k3s.io/) cluster at home, deployed by [Argo CD](https://argo-cd.readthedocs.io/).
 
-This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions.
+This repo is the source of truth for what runs on the cluster. You change the cluster by changing YAML here and merging it to `main`; Argo CD notices the change and applies it. There is no application code, build or test tooling, only Kubernetes manifests, Helm values and Argo CD `Application` definitions, plus the OS and k3s setup of both nodes in [infra/](infra/) (an Ansible playbook, see [docs/node-provisioning.md](docs/node-provisioning.md)).
 
 New here? Read [How it works](#how-it-works) first, then [Making changes](#making-changes).
 
@@ -15,12 +15,7 @@ New here? Read [How it works](#how-it-works) first, then [Making changes](#makin
 
 Node labels are used for scheduling: anything with large or important data is pinned to `pi5` (`storage=ssd`); Zigbee2MQTT must run on the Pi 4 because the Zigbee adapter is plugged in there (`hw=zigbee-bridge`). The BME280 sensor has no label of its own: a node can only have one value for the `hw` key, and it is used for the Zigbee adapter.
 
-Labels are set by hand when a node joins:
-
-```bash
-kubectl label node pi5 storage=ssd
-kubectl label node raspberrypi4b hw=zigbee-bridge
-```
+Node labels are code: each comes with the Ansible role for that capability (`storage=ssd` from `ssd_storage_node`, `hw=zigbee-bridge` from `zigbee_bridge`) and is applied by the playbook (see [docs/node-provisioning.md → Roles](docs/node-provisioning.md#roles)).
 
 ## How it works
 
@@ -39,6 +34,7 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
   - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
+- **`infra/`** is not read by Argo CD. It sets up the nodes themselves with an Ansible playbook that you run from a laptop, with one role per capability (`base_node`, `ram_logging_node`, `zigbee_bridge`, `ssd_storage_node`, `k3s_node`, ...), listed per node in `site.yml`. See [docs/node-provisioning.md](docs/node-provisioning.md).
 
 Every child `Application` follows the same pattern; keep new apps consistent with it (the one exception is `argocd`, see [Argo CD manages itself](#argo-cd-manages-itself)):
 
@@ -96,7 +92,7 @@ There are two kinds of volumes:
 1. **Dynamic volumes (`local-path`, the default StorageClass).** Created on demand by `local-path-provisioner` under `/data/local-path-storage-provisioner/` on whichever node the pod lands on. On `pi5` that is the SSD; on the Pi 4 it is the SD card. Good for small app data, and for data that can be rebuilt (Prometheus, Trivy database).
 2. **Static `hostPath` volumes for important data.** Pre-created PersistentVolumes under `/data/volumes/<app>/` on `pi5`, pinned with node affinity `storage=ssd`, reclaim policy `Retain`. The PVCs in this repo bind to them with `storageClassName: ""` and `volumeName`. Used by Home Assistant, Immich (library and Postgres) and Nextcloud. The PV objects themselves are **not** in this repo; create them by hand before deploying those apps on a new cluster.
 
-k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
+k3s ships its own copy of local-path-provisioner. It is **disabled** on this cluster (`disable: [local-storage]` in `/etc/rancher/k3s/config.yaml` on `pi5`, written by Ansible from [infra/ansible/group_vars/k3s_servers.yml](infra/ansible/group_vars/k3s_servers.yml)), because it fought with the Argo CD-managed one over the shared StorageClass and RBAC objects. Keep it disabled.
 
 ## Secrets
 
@@ -127,6 +123,7 @@ Real secret values never go into Git. They live in the gitignored `.local/` fold
 | k3s | `version:` in both Plans in `manifests/system-upgrade-controller/plans.yaml` | custom regex manager (GitHub releases, `+k3sN` versioning); both Plans in one PR, one PR per minor version. Merging upgrades both nodes, see [docs/k3s-upgrade.md](docs/k3s-upgrade.md) |
 | system-upgrade-controller | release tag in both URLs in `manifests/system-upgrade-controller/kustomization.yaml` | custom regex manager (GitHub releases), one PR for both |
 | Argo CD | release tag in `manifests/argocd/kustomization.yaml` | custom regex manager (GitHub releases); merging the PR makes Argo CD upgrade itself, see [docs/argocd-upgrade.md](docs/argocd-upgrade.md) |
+| Ansible (`ansible-core`) | `infra/ansible/requirements.txt` | built-in `pip_requirements` manager |
 | Own images without version tags | `image: <name>:<tag>@sha256:<digest>` | the tag stays, Renovate updates the digest when the tag points to a new build (used for `homedashboard-web:arm64`) |
 
 To have Renovate track a version it can't detect on its own, put a comment on the line above it:
@@ -156,7 +153,7 @@ Reviewing a Renovate PR (minor, major and digest updates, and k3s and Argo CD pa
 
 ## Bootstrapping a new cluster
 
-1. Install k3s on `pi5` with `/etc/rancher/k3s/config.yaml` containing `disable: [local-storage]`, mount the SSD at `/data`, then join the Pi 4 as an agent. Apply the node labels from [The cluster](#the-cluster).
+1. Install Raspberry Pi OS on both nodes and mount the SSD at `/data` on `pi5`. Run the Ansible playbook from [infra/ansible/](infra/ansible/): it installs k3s on `pi5` (with `disable: [local-storage]`), joins the Pi 4 as an agent and labels both. See [docs/node-provisioning.md](docs/node-provisioning.md).
 2. Install Argo CD from this repo as described in [Argo CD setup → Bootstrap](#bootstrap-new-cluster-only).
 3. Create the secrets and static PersistentVolumes the apps need (see [Secrets](#secrets) and [Storage](#storage)).
 4. Create the root Application from this repo. It syncs on its own and creates all the apps:
@@ -230,6 +227,7 @@ kubectl create secret tls argocd-tls \
 
 Longer how-tos and background notes that don't fit in this README go into the [docs/](docs/) folder, one Markdown file per topic, linked from here:
 
+- [docs/node-provisioning.md](docs/node-provisioning.md): setting up the Pi 4 from code (Raspberry Pi Imager + Ansible): OS settings, k3s agent, node labels, and moving it to a new SD card without losing zigbee2mqtt's data.
 - [docs/k3s-upgrade.md](docs/k3s-upgrade.md): upgrading k3s on both nodes through system-upgrade-controller Plans (a Renovate PR), one minor version at a time, with the manual procedure and rollback as fallback.
 - [docs/argocd-upgrade.md](docs/argocd-upgrade.md): how Argo CD upgrades itself through a Renovate PR, and the manual recovery path.
 - [docs/security-scanning.md](docs/security-scanning.md): Trivy Operator: what is scanned, how to read the reports, which findings are expected, and how to remove it.

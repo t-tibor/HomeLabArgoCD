@@ -1,0 +1,3 @@
+# Swap only needs the SSD, not k3s or any mounted filesystem.
+dependencies:
+  - role: base_node

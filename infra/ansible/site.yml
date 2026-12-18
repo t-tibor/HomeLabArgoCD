@@ -1,0 +1,42 @@
+# Sets up the cluster's Raspberry Pis, one play per node. Run from
+# infra/ansible/:
+#   ansible-playbook site.yml                          # both nodes
+#   ansible-playbook site.yml --limit raspberrypi4b    # one node
+# Safe to run again; it only changes what differs. See docs/node-provisioning.md.
+#
+# Each role is one capability; a node's play lists what the node is:
+#   base_node          every node: 64-bit OS check, package upgrades
+#   lazy_sd_writer     root filesystem on an SD card, written in batches
+#   ram_logging_node   journal and all of /var/log in RAM, small pod logs
+#   i2c_sensor_host    sensors on the I2C bus (BME280)
+#   zigbee_bridge      the Zigbee USB adapter (label hw=zigbee-bridge)
+#   ssd_storage_node   NVMe SSD for k3s and /data (label storage=ssd)
+#   ssd_swapper        swap partition on the SSD
+#   k3s_node           k3s server or agent (from the inventory group): install,
+#                      config.yaml, and the labels and k3s settings of the
+#                      roles above. Keep it last.
+
+# The control plane first, so the agent joins a running server.
+- name: Pi 5 (k3s server, NVMe SSD, logs in RAM)
+  hosts: pi5
+  become: true
+  roles:
+    - base_node
+    - ssd_storage_node
+    - ram_logging_node
+    # Tagged so pi5's one-time move of swap to the old /var/log partition can
+    # skip it (--skip-tags ssd_swapper), see docs/node-provisioning.md.
+    - role: ssd_swapper
+      tags: [ssd_swapper]
+    - k3s_node
+
+- name: Pi 4 (k3s agent, SD card, Zigbee adapter, BME280)
+  hosts: raspberrypi4b
+  become: true
+  roles:
+    - base_node
+    - lazy_sd_writer
+    - ram_logging_node
+    - i2c_sensor_host
+    - zigbee_bridge
+    - k3s_node

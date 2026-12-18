@@ -1,0 +1,6 @@
+k3s_node_role: server
+# k3s's bundled local-path-provisioner is off because the Argo CD-managed one
+# replaces it (README → Storage).
+k3s_node_config:
+  disable:
+    - local-storage

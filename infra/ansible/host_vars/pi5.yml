@@ -1,0 +1,25 @@
+# Settings tied to pi5's own hardware. Everything else comes from its roles
+# (site.yml) and group_vars.
+
+# pi5's NVMe partitions (ssd_storage_node role), taken from the node in
+# December 2026 (infra/scripts/collect-node-info.sh). commit=600 batches
+# writes. Mounted in this order.
+ssd_storage_node_mounts:
+  - path: /var/lib/rancher
+    src: UUID=e2504577-4fef-4911-855a-00c8f356d020
+    fstype: ext4
+    opts: defaults,noatime,commit=600
+  - path: /data
+    src: UUID=29a49517-2bb1-4b0e-a3b5-25e0cad29131
+    fstype: ext4
+    opts: defaults,noatime,commit=600
+
+# pi5's swap partition (ssd_swapper role): the 10G NVMe partition that held
+# /var/log until logs moved to RAM, formatted as swap with the same UUID (see
+# docs/node-provisioning.md → SD card wear (pi5)).
+ssd_swapper_partition: 1186a1ae-76f2-4c07-8951-f24567c2b1fe
+
+# The PostgreSQL server installed on pi5 (outside the cluster) won't start
+# without its log folder.
+ram_logging_node_extra_tmpfiles:
+  - d /var/log/postgresql 1775 root postgres -

@@ -1,0 +1,45 @@
+# server or agent (set in group_vars).
+k3s_node_role: agent
+# The system-upgrade-controller Plans file the k3s version is read from (one
+# source of truth, bumped by Renovate): the k3s-server Plan for servers,
+# k3s-agent for agents. Required; this repo sets it in group_vars/all.yml.
+k3s_node_plans_file: ""
+# File on the machine running Ansible with the agent join token; never
+# committed. Required for agents; this repo sets it in group_vars/all.yml.
+k3s_node_token_file: ""
+# Where local-path-provisioner creates volumes (its config in
+# manifests/local-path-provisioner/ points here too).
+k3s_node_local_path_dir: /data
+# Server an agent joins, e.g. https://pi5:6443 (set in group_vars). Not a
+# .local name: k3s can't resolve mDNS.
+k3s_node_server_url: ""
+# Node labels and other /etc/rancher/k3s/config.yaml keys. Each capability role
+# brings its own in its defaults, in variables named <role>_k3s_node_labels and
+# <role>_k3s_node_config (e.g. zigbee_bridge_k3s_node_labels: {hw: zigbee-bridge}).
+# This role merges those of the roles listed in the node's play
+# (ansible_play_role_names) and no others, so a node gets a role's label and
+# settings exactly when it has the role, even if such a variable is also set in
+# group_vars or host_vars. Lists (e.g. kubelet-arg) are appended.
+# These two are for settings that belong to no capability role (group_vars,
+# host_vars), e.g. k3s_node_config: {disable: [local-storage]} for the server.
+k3s_node_labels: {}
+k3s_node_config: {}
+k3s_node_all_labels: >-
+  {{ ([k3s_node_labels]
+      + query('ansible.builtin.vars',
+              *(ansible_play_role_names | map('regex_replace', '$', '_k3s_node_labels')),
+              default={}))
+     | combine }}
+k3s_node_all_config: >-
+  {{ ([k3s_node_config]
+      + query('ansible.builtin.vars',
+              *(ansible_play_role_names | map('regex_replace', '$', '_k3s_node_config')),
+              default={}))
+     | combine(list_merge='append_rp') }}
+# Also reconcile the labels with kubectl from the machine running Ansible: set
+# the current ones, and remove those this role set on an earlier run that are
+# gone now (e.g. the node lost a role).
+k3s_node_label_with_kubectl: true
+# Node annotation listing the label keys this role set, so it knows which ones
+# to remove later. Labels set by hand or by anything else are left alone.
+k3s_node_managed_labels_annotation: homelab.ansible/managed-labels

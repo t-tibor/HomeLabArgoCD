@@ -1,0 +1,6 @@
+# Notified by the roles that depend on base_node (see their meta/main.yml);
+# flushed by the k3s_node role before it installs k3s, so a new node reboots
+# once at most.
+- name: Reboot
+  ansible.builtin.reboot:
+    reboot_timeout: 600

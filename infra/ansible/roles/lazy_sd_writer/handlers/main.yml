@@ -1,0 +1,4 @@
+# noatime, lazytime and commit= can be changed on a mounted filesystem.
+- name: Remount root
+  ansible.builtin.command: mount -o remount /  # noqa: command-instead-of-module
+  changed_when: true

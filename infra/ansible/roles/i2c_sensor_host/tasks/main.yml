@@ -1,0 +1,27 @@
+# A node with sensors on the I2C bus (the BME280 temperature sensor on the
+# Pi 4). No node label: nothing in the cluster reads the sensor through one.
+- name: Install i2c-tools
+  ansible.builtin.apt:
+    name: i2c-tools # i2cdetect, to check the sensor
+    state: present
+
+- name: Check whether I2C is enabled
+  ansible.builtin.command: raspi-config nonint get_i2c
+  register: i2c_sensor_host_i2c
+  changed_when: false
+  check_mode: false
+
+- name: Enable I2C
+  ansible.builtin.command: raspi-config nonint do_i2c 0
+  when: i2c_sensor_host_i2c.stdout | trim != '0'
+  changed_when: true
+  notify: Reboot
+
+# The i2c group (created by Raspberry Pi OS) may open /dev/i2c-*, e.g. for
+# i2cdetect without sudo.
+- name: Let the admin user use the I2C bus
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: i2c
+    append: true
+  loop: "{{ i2c_sensor_host_users }}"
