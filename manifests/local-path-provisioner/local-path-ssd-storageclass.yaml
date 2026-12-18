@@ -1,0 +1,24 @@
+# Same local-path provisioner as the default `local-path` class, but volumes can
+# only be created on nodes labelled storage=ssd (pi5). With
+# WaitForFirstConsumer, the scheduler honours allowedTopologies when it picks a
+# node for a pod with a not-yet-bound PVC of this class, so the pod (and the
+# volume) can only land on an SSD node. Use it for dynamic volumes that must
+# stay off the Pi 4's SD card, without naming a node (README -> Storage).
+#
+# Same folder as local-path (nodePathMap in storage-config.yaml) and the same
+# directory naming, so volumes of both classes sit side by side under
+# /data/local-path-storage-provisioner/. A PVC's storageClassName can't be
+# changed: moving an existing volume to this class means deleting and
+# recreating the PVC (and copying the data if it matters).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-path-ssd
+provisioner: rancher.io/local-path
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowedTopologies:
+  - matchLabelExpressions:
+      - key: storage
+        values:
+          - ssd
