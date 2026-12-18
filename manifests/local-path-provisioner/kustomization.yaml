@@ -5,8 +5,6 @@ resources:
   # Pinned to a release tag (instead of master) so upstream changes only reach
   # the cluster when the tag is bumped here on purpose.
   - https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/deploy/local-path-storage.yaml
-  # Second StorageClass that only provisions on storage=ssd nodes (pi5).
-  - local-path-ssd-storageclass.yaml
 
 patches:
   # Store volumes under /data (the SSD mount on pi5) instead of /opt/local-path-provisioner
