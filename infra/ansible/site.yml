@@ -1,7 +1,7 @@
 # Sets up the cluster's Raspberry Pis, one play per node. Run from
 # infra/ansible/:
 #   ansible-playbook site.yml                          # both nodes
-#   ansible-playbook site.yml --limit raspberrypi4b    # one node
+#   ansible-playbook site.yml --limit pi4              # one node
 # Safe to run again; it only changes what differs. See docs/node-provisioning.md.
 #
 # Each role is one capability; a node's play lists what the node is:
@@ -31,7 +31,7 @@
     - k3s_node
 
 - name: Pi 4 (k3s agent, SD card, Zigbee adapter, BME280)
-  hosts: raspberrypi4b
+  hosts: pi4
   become: true
   roles:
     - base_node

@@ -1,6 +1,6 @@
 # Node provisioning
 
-Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`raspberrypi4b`, k3s agent) that covers a full reinstall (new SD card, broken card): flash with Raspberry Pi Imager, run one command. For pi5 (k3s server, control plane) Ansible manages the settings of the running node; a reinstall of pi5 is a new cluster and is not automated yet (see [pi5](#pi5-control-plane)).
+Both nodes' OS and k3s settings are code in [infra/](../infra/). For the Pi 4 (`pi4`, k3s agent) that covers a full reinstall (new SD card, broken card): flash with Raspberry Pi Imager, run one command. For pi5 (k3s server, control plane) Ansible manages the settings of the running node; a reinstall of pi5 is a new cluster and is not automated yet (see [pi5](#pi5-control-plane)).
 
 | What | Where | Applied by |
 |---|---|---|
@@ -62,7 +62,7 @@ Measured in December 2026 (Prometheus `node_disk_written_bytes_total`, and [meas
 
 The app side (Valkey without snapshots, quieter Argo CD and Headlamp logs) is in the apps' values. To measure again:
 ```bash
-ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
+ssh pi@pi4 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
 ```
 
 ## One-time setup on the laptop
@@ -77,10 +77,10 @@ ssh raspberrypi4b 'sudo sh -s 600' < infra/scripts/measure-sd-writes.sh
 3. Copy the join token from the current Pi 4, and check the server URL:
    ```bash
    mkdir -p .local
-   ssh raspberrypi4b "sudo sh -c '. /etc/systemd/system/k3s-agent.service.env && echo \$K3S_TOKEN'" > .local/k3s-token
-   ssh raspberrypi4b sudo grep K3S_URL /etc/systemd/system/k3s-agent.service.env
+   ssh pi@pi4 "sudo sh -c '. /etc/systemd/system/k3s-agent.service.env && echo \$K3S_TOKEN'" > .local/k3s-token
+   ssh pi@pi4 sudo grep K3S_URL /etc/systemd/system/k3s-agent.service.env
    ```
-   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml) (currently `https://pi5:6443`). Don't use a `.local` name there: k3s can't resolve mDNS names ([k3s#2085](https://github.com/k3s-io/k3s/issues/2085)). The new node must resolve the name on its own (router DNS), because cloud-init (set up by Imager) can rewrite `/etc/hosts` and drop any entry added by hand; check with `ssh raspberrypi4b 'grep pi5 /etc/hosts'`, and if it is there, use pi5's IP instead. The playbook checks that the node reaches the server before installing k3s. If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
+   The URL must match `k3s_server_url` in [group_vars/k3s_agents.yml](../infra/ansible/group_vars/k3s_agents.yml) (currently `https://pi5:6443`). Don't use a `.local` name there: k3s can't resolve mDNS names ([k3s#2085](https://github.com/k3s-io/k3s/issues/2085)). The new node must resolve the name on its own (router DNS), because cloud-init (set up by Imager) can rewrite `/etc/hosts` and drop any entry added by hand; check with `ssh pi@pi4 'grep pi5 /etc/hosts'`, and if it is there, use pi5's IP instead. The playbook checks that the node reaches the server before installing k3s. If the old Pi 4 is gone, the token is on pi5: `sudo cat /var/lib/rancher/k3s/server/node-token`.
 
 ## Moving the Pi 4 to a new SD card
 
@@ -88,58 +88,114 @@ The Pi 4 runs zigbee2mqtt (pinned to it by `hw=zigbee-bridge`, because the Zigbe
 
 **1. Check what's on the Pi 4 by hand.** Anything installed outside the cluster and not in the playbook is lost with the old card. Look for it, and add what's still needed to the playbook first:
 ```bash
-ssh raspberrypi4b 'apt-mark showmanual; systemctl list-unit-files --state=enabled --type=service; crontab -l; sudo crontab -l; ls /etc/systemd/system'
+ssh pi@pi4 'apt-mark showmanual; systemctl list-unit-files --state=enabled --type=service; crontab -l; sudo crontab -l; ls /etc/systemd/system'
 ```
 
 **2. See which pods and volumes are on the node:**
 ```bash
-kubectl get pods -A -o wide --field-selector spec.nodeName=raspberrypi4b
-kubectl get pv -o custom-columns='NAME:.metadata.name,CLAIM:.spec.claimRef.namespace,PVC:.spec.claimRef.name,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values[*],PATH:.spec.hostPath.path' | grep -E 'NAME|raspberrypi4b'
+kubectl get pods -A -o wide --field-selector spec.nodeName=pi4
+kubectl get pv -o custom-columns='NAME:.metadata.name,CLAIM:.spec.claimRef.namespace,PVC:.spec.claimRef.name,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[*].matchExpressions[*].values[*],PATH:.spec.hostPath.path' | grep -E 'NAME|pi4'
 ```
 
 **3. Stop the pods and back up the data.** Draining evicts zigbee2mqtt; it stays `Pending` (it can only run on this node), and Argo CD shows it as not healthy until step 9. Zigbee devices keep their pairing; only automations that go through Zigbee stop meanwhile.
 ```bash
-kubectl drain raspberrypi4b --ignore-daemonsets --delete-emptydir-data
-ssh raspberrypi4b 'sudo tar -C / -czf - data etc/rancher etc/systemd/system/k3s-agent.service.env' > .local/pi4-backup-$(date +%F).tgz
+kubectl drain pi4 --ignore-daemonsets --delete-emptydir-data
+ssh pi@pi4 'sudo tar -C / -czf - data etc/rancher etc/systemd/system/k3s-agent.service.env' > .local/pi4-backup-$(date +%F).tgz
 tar -tzf .local/pi4-backup-*.tgz | grep -c local-path-storage-provisioner   # not 0
 ```
 The backup holds the join token and zigbee2mqtt's network key, so it stays in `.local/`.
 
-**4. Remove the node from the cluster.** k3s keeps a password per node name; a fresh install with the same name is rejected (`Node password rejected`) until the old Node object is deleted, which also deletes that password. PersistentVolumes are not deleted with the node; they reattach when a node with the same hostname comes back.
+**4. Remove the node from the cluster.** k3s keeps a password per node name; a fresh install with the same name is rejected (`Node password rejected`) until the old Node object is deleted, which also deletes that password. PersistentVolumes are not deleted with the node; they reattach when a node with the same hostname comes back. If the new card gets a different hostname, they don't: see [Renaming the Pi 4](#renaming-the-pi-4).
 ```bash
-kubectl delete node raspberrypi4b
-ssh raspberrypi4b sudo poweroff
+kubectl delete node pi4
+ssh pi@pi4 sudo poweroff
 ```
 
-**5. Flash the new card** with Raspberry Pi Imager: *Raspberry Pi OS Lite (64-bit)*, Trixie or newer, with OS customisation: hostname `raspberrypi4b`, user `pi`, SSH with your public key only (no password login), timezone `Europe/Budapest`. Imager writes these into `user-data` on the card's boot partition; nothing else is needed on the card, the playbook adds `pi` to the `i2c` and `dialout` groups. Ethernet works without anything else; set Wi-Fi in Imager if you need it.
+**5. Flash the new card** with Raspberry Pi Imager: *Raspberry Pi OS Lite (64-bit)*, Trixie or newer, with OS customisation: hostname `pi4`, user `pi`, SSH with your public key only (no password login), timezone `Europe/Budapest`. Imager writes these into `user-data` on the card's boot partition; nothing else is needed on the card, the playbook adds `pi` to the `i2c` and `dialout` groups. Ethernet works without anything else; set Wi-Fi in Imager if you need it.
+
+If you change the hostname here, also change it in [inventory.yml](../infra/ansible/inventory.yml) and [site.yml](../infra/ansible/site.yml), and move zigbee2mqtt's volume before step 8 (see [Renaming the Pi 4](#renaming-the-pi-4)).
 
 **6. Boot the Pi 4** with the new card and the Zigbee adapter plugged in. After a couple of minutes:
 ```bash
-ssh-keygen -R raspberrypi4b.local   # the host key is new
-ssh pi@raspberrypi4b.local true
+ssh-keygen -R pi4   # the host key is new
+ssh pi@pi4 true
 ```
 
 **7. Restore the data before k3s is installed,** so zigbee2mqtt finds its database the moment it's scheduled (otherwise it starts with an empty folder):
 ```bash
-cat .local/pi4-backup-*.tgz | ssh pi@raspberrypi4b.local 'sudo tar -C / -xzf - data'
+cat .local/pi4-backup-*.tgz | ssh pi@pi4 'sudo tar -C / -xzf - data'
 ```
 
 **8. Run the playbook on the Pi 4 only.** It reboots the Pi once (memory cgroup, I2C, `/var/log` on a RAM disk), installs the k3s agent, waits until the node is `Ready` and labels it. Keep `--limit`: without it the playbook also runs on pi5 (package upgrades, swap move, k3s restart on the control plane) in the middle of the move.
 ```bash
 cd infra/ansible
-ansible-playbook site.yml --limit raspberrypi4b
+ansible-playbook site.yml --limit pi4
 ```
 
 **9. Check:**
 ```bash
 kubectl get nodes -L hw,storage                       # both Ready, same version, hw=zigbee-bridge on the Pi 4
-kubectl -n smart-home get pods -o wide | grep zigbee  # Running on raspberrypi4b
-ssh pi@raspberrypi4b.local sudo i2cdetect -y 1   # BME280 at 76 or 77
+kubectl -n smart-home get pods -o wide | grep zigbee  # Running on pi4
+ssh pi@pi4 sudo i2cdetect -y 1   # BME280 at 76 or 77
 df -h /
 ```
 In the zigbee2mqtt frontend, the devices should be listed and report again. The new Node object is schedulable; the cordon from step 3 was on the old one.
 
-**If something goes wrong,** go back to the old card: `kubectl delete node raspberrypi4b`, put the old card back and boot, then `kubectl label node raspberrypi4b hw=zigbee-bridge` (the old install has no `node-label` setting).
+**If something goes wrong,** go back to the old card: `kubectl delete node pi4`, put the old card back and boot, then `kubectl label node pi4 hw=zigbee-bridge` (the old install has no `node-label` setting).
+
+## Renaming the Pi 4
+
+The Pi 4 was called `raspberrypi4b` until the move to the 64 GB card in December 2026, when it became `pi4` (`ssh pi@pi4`). The Kubernetes node name is the hostname, so the Node object is `pi4` now too. Nothing in `apps/` or `manifests/` uses the node name (zigbee2mqtt is placed by the `hw=zigbee-bridge` label), but zigbee2mqtt's `local-path` PersistentVolume is pinned to the old name: its `nodeAffinity` says `kubernetes.io/hostname In [raspberrypi4b]`, and that field can't be changed. Until the volume is recreated for the new name, zigbee2mqtt stays `Pending` on the renamed node.
+
+Do this after the old Node object is deleted (step 4) and before the playbook joins the renamed node (step 8), so zigbee2mqtt can't be scheduled in between. The data itself stays where it is: the folder under `/data/local-path-storage-provisioner/` keeps its name, only the Kubernetes objects change.
+
+```bash
+PV=$(kubectl -n smart-home get pvc data-volume-zigbee2mqtt-0 -o jsonpath='{.spec.volumeName}')
+kubectl get pv "$PV" -o yaml > .local/zigbee2mqtt-pv-old.yaml   # keep, for the path and size
+# Keep the volume's folder when the PV is deleted (the default policy would delete it).
+kubectl patch pv "$PV" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+# Delete the claim and the pod; the StatefulSet recreates both, and the new claim
+# waits (Pending), because no node has hw=zigbee-bridge yet.
+kubectl -n smart-home delete pvc data-volume-zigbee2mqtt-0 --wait=false
+kubectl -n smart-home delete pod zigbee2mqtt-0
+kubectl delete pv "$PV"
+kubectl -n smart-home get pvc data-volume-zigbee2mqtt-0   # Pending, no VOLUME
+```
+
+Then create the same volume for the new name, reserved for that claim (`claimRef`), so the scheduler binds it instead of `local-path` creating an empty one. Take `path` and `storage` from `.local/zigbee2mqtt-pv-old.yaml`:
+```bash
+kubectl apply -f - <<'YAML'
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: <PV name from the old file>
+  annotations:
+    pv.kubernetes.io/provisioned-by: rancher.io/local-path
+    local.path.provisioner/selected-node: pi4
+spec:
+  accessModes: [ReadWriteOnce]
+  capacity:
+    storage: 500Mi
+  claimRef:
+    namespace: smart-home
+    name: data-volume-zigbee2mqtt-0
+  local:
+    path: /data/local-path-storage-provisioner/<folder from the old file>
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [pi4]
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: local-path
+  volumeMode: Filesystem
+YAML
+```
+The annotations make `local-path` treat it as one of its own volumes, so it deletes the folder if the claim is ever deleted, as before. Then go on with step 8; in step 9, `kubectl -n smart-home get pvc` shows the claim `Bound` to this volume.
+
+**Rolling back to the old card** after this: its hostname is still `raspberrypi4b`, so do the same with `raspberrypi4b` in place of `pi4`, then `kubectl label node raspberrypi4b hw=zigbee-bridge`.
 
 ## pi5 (control plane)
 

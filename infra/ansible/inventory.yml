@@ -10,5 +10,5 @@ all:
           ansible_host: pi5.local
     k3s_agents:
       hosts:
-        raspberrypi4b:
-          ansible_host: raspberrypi4b.local
+        pi4:
+          ansible_host: pi4

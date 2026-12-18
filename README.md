@@ -11,7 +11,7 @@ New here? Read [How it works](#how-it-works) first, then [Making changes](#makin
 | Node | Role | Hardware | Storage | Labels |
 |---|---|---|---|---|
 | `pi5` | control plane (k3s server) | Raspberry Pi 5, 8 GB | SSD mounted at `/data` | `storage=ssd` |
-| `raspberrypi4b` | worker (k3s agent) | Raspberry Pi 4, 4 GB, Zigbee adapter, BME280 temperature sensor | SD card only (`/data` is on the SD card) | `hw=zigbee-bridge` |
+| `pi4` | worker (k3s agent) | Raspberry Pi 4, 4 GB, Zigbee adapter, BME280 temperature sensor | SD card only (`/data` is on the SD card) | `hw=zigbee-bridge` |
 
 Node labels are used for scheduling: anything with large or important data is pinned to `pi5` (`storage=ssd`); Zigbee2MQTT must run on the Pi 4 because the Zigbee adapter is plugged in there (`hw=zigbee-bridge`). The BME280 sensor has no label of its own: a node can only have one value for the `hw` key, and it is used for the Zigbee adapter.
 
