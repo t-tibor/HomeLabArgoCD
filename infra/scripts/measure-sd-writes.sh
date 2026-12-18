@@ -4,7 +4,7 @@
 # changes nothing.
 #
 # Usage, from your laptop (default 10 minutes of sampling, here 20):
-#   ssh raspberrypi4b 'sudo sh -s 1200' < infra/scripts/measure-sd-writes.sh | tee .local/pi4-writes.txt
+#   ssh pi@pi4 'sudo sh -s 1200' < infra/scripts/measure-sd-writes.sh | tee .local/pi4-writes.txt
 set -eu
 SECONDS_TO_SAMPLE="${1:-600}"
 DEV="${DEV:-mmcblk0}"
