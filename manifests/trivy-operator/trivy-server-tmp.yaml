@@ -1,7 +1,13 @@
 # Temp space of the Trivy server (TMPDIR, see trivy-server-env.yaml), on the
-# SSD instead of the chart's /tmp emptyDir. local-path binds on first use, on
-# the node the server runs on (pi5, nodeSelector storage=ssd). Holds only
-# temporary files, so a dynamic volume is enough (README -> Storage).
+# SSD instead of the chart's /tmp emptyDir. Holds only temporary files, so a
+# dynamic volume is enough (README -> Storage).
+#
+# This PVC is also what keeps the Trivy server on pi5 (the chart has no
+# server-only nodeSelector, see values.yaml). Its StorageClass, local-path-ssd,
+# only provisions on storage=ssd nodes, and the resulting volume is pinned to
+# the node it was created on, so the scheduler only places the server pod on
+# pi5. The server's database volume (data-trivy-server-0, plain local-path)
+# then gets created on pi5 too.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -10,7 +16,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: local-path
+  storageClassName: local-path-ssd
   resources:
     requests:
       storage: 2Gi

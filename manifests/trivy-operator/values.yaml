@@ -8,11 +8,14 @@
 # re-pushed tag can't change what runs. Renovate's helm-values manager updates
 # both. Never use trivy v0.69.4.
 
-# Operator and Trivy server run on pi5: more memory, and the Trivy server's
-# vulnerability database volume (local-path) lands on the SSD. Scan Jobs
-# prefer pi5 but may run on the Pi 4 (see scanJobAffinity below).
-nodeSelector:
-  storage: ssd
+# No nodeSelector: the chart applies the top-level one to both the operator and
+# the Trivy server, and only the server needs pi5. The operator is stateless
+# and may run on either node. The server stays on pi5 through its volumes: the
+# trivy-server-tmp PVC uses the local-path-ssd StorageClass (storage=ssd nodes
+# only, see trivy-server-tmp.yaml), and local-path volumes are pinned to the
+# node they were created on, so the server pod and its database volume
+# (data-trivy-server-0) follow it to pi5's SSD.
+# Scan Jobs prefer pi5 but may run on the Pi 4 (see scanJobAffinity below).
 
 operator:
   # One scan Job at a time, so a scan never competes with the apps for memory.
