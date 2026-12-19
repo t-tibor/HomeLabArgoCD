@@ -134,7 +134,7 @@
       // Immich requires a specific Postgres image (with its vector extensions).
       // The tag encodes the Postgres major and VectorChord versions, so never
       // propose a new tag: change it only when the Immich release notes say so
-      // (a Postgres major also needs a dump and restore).
+      // (a Postgres major needs the steps in docs/immich-postgres.md).
       matchDepNames: ["ghcr.io/immich-app/postgres"],
       matchUpdateTypes: ["major", "minor", "patch"],
       enabled: false,

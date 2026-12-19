@@ -137,7 +137,7 @@ Never use floating tags like `latest`; Renovate can't track them, and Git no lon
 
 Not tracked:
 - **`rancher/k3s-upgrade`** in the Plans has no tag on purpose: system-upgrade-controller adds the Plan's `version` as the tag.
-- **New tags of the Immich Postgres image** are disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change the tag only when the Immich release notes say so. Digest updates are still proposed: when Immich rebuilds the same tag, Renovate opens a PR. A rebuild doesn't necessarily include newer OS packages (the December 2026 rebuild didn't), so check the Trivy report after merging rather than assuming it fixes CVEs.
+- **New tags of the Immich Postgres image** are disabled on purpose. Immich needs specific Postgres and vector-extension versions, so change the tag only when the Immich release notes say so. A new Postgres major goes through the upgrade steps in [docs/immich-postgres.md](docs/immich-postgres.md). Digest updates are still proposed: when Immich rebuilds the same tag, Renovate opens a PR. A rebuild doesn't necessarily include newer OS packages (the December 2026 rebuild didn't), so check the Trivy report after merging rather than assuming it fixes CVEs.
 
 Automerged:
 - **Patch updates of every dependency.** Renovate waits 3 days after a patch release before opening the PR (a buffer against broken or compromised releases), then squash-merges it itself on its next run. The repo has no CI checks, so nothing gates the merge: the Argo CD UI shows if an app broke afterwards, and a `revert:` PR undoes it.
@@ -236,5 +236,6 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/headlamp.md](docs/headlamp.md): Headlamp, the cluster UI: how to reach it and log in, how its login token is tied to its ServiceAccount, and the Trivy plugin (vulnerability dashboard).
 - [docs/resources.md](docs/resources.md): how CPU and memory requests and limits are chosen (from real usage in Prometheus), the queries to re-check them, and the values measured in December 2026.
 - [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
+- [docs/immich-postgres.md](docs/immich-postgres.md): Immich's Postgres: major version upgrades with the `-upgrade` image in an init container, backup, cleanup and rollback.
 - [docs/immich-auth.md](docs/immich-auth.md): Immich login: Cloudflare Access as OIDC provider (one Google login for the family on the web), the service token that lets the owner's mobile app through Access, and linking existing users.
 - [docs/oidc-explained.md](docs/oidc-explained.md): OIDC from the basics (OAuth vs OIDC, JWTs, the authorization code flow and why each step exists), walked through on the Immich login request by request.
