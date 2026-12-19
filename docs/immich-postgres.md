@@ -6,7 +6,19 @@ Renovate never proposes a new tag of this image (README → *Dependency updates*
 
 ## How the upgrade works
 
-Immich publishes an `-upgrade` variant of the image (e.g. `19-vectorchord1.5.0-upgrade`) that also contains the older Postgres servers (14 to 18). Its script upgrades an older cluster on the volume with `pg_upgrade` ([source](https://github.com/immich-app/base-images/tree/main/postgres)). Here that script runs in an init container (`major-upgrade`) of the StatefulSet, and the main container runs the regular image. So one merge does the upgrade, with no second tag change afterwards.
+Immich publishes an `-upgrade` variant of the image (e.g. `19-vectorchord1.5.0-upgrade`) that also contains the older Postgres servers (14 to 18). Its script upgrades an older cluster on the volume with `pg_upgrade` ([source](https://github.com/immich-app/base-images/tree/main/postgres)). Here that script runs in an init container (`major-upgrade`) of the StatefulSet, and the main container runs the regular image of the new major. So one merge does the upgrade, with no second tag change afterwards.
+
+The init container is only in `db.yml` during an upgrade. The 14 → 19 upgrade (December 2026, PR #80) added it and a later PR removed it. For the next major, add it again next to the `postgres` container, with the `-upgrade` tag of the new image pinned by digest, the same env, volume mount and resources as the `postgres` container, and `PGDATA` set to the new major's folder in both:
+
+```yaml
+      initContainers:
+        - name: major-upgrade
+          image: ghcr.io/immich-app/postgres:<major>-vectorchord<version>-upgrade@sha256:<digest>
+          command: ["/usr/local/bin/major-upgrade.sh"]
+          env: # same as the postgres container, with PGDATA=/var/lib/postgresql/data/<major>
+          volumeMounts: # same as the postgres container
+          resources: # same as the postgres container
+```
 
 What the init container does on a cluster of an older major:
 
@@ -53,7 +65,7 @@ Then check in the Immich web app that the timeline, search and people pages work
 Once everything looks good (a few days):
 
 1. Remove the `major-upgrade` init container in a PR. It is a no-op by then, but its image is large and only needed for the next major.
-2. Delete the old cluster: `kubectl exec -n immich immich-postgres-0 -- rm -rf /var/lib/postgresql/data/14.bak`.
+2. Delete the old cluster (here `14.bak`): `kubectl exec -n immich immich-postgres-0 -- rm -rf /var/lib/postgresql/data/14.bak`.
 
 ## Rollback
 

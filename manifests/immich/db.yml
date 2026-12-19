@@ -35,16 +35,17 @@ spec:
       labels:
         app: immich-postgres
     spec:
-      # Upgrades an older Postgres cluster on the volume to Postgres 19 before
-      # the server starts (docs/immich-postgres.md). It runs the upgrade script
-      # of Immich's "-upgrade" image, which is what that image does at start.
-      # It converges: once the volume holds a Postgres 19 cluster, it only
-      # checks and exits. Remove it after a successful upgrade.
-      initContainers:
-        - name: major-upgrade
-          image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0-upgrade@sha256:2f889bba4bae8f4dea738d6211339cd062a9ff59793d8eeafc820e2874c4d5ed
-          command: ["/usr/local/bin/major-upgrade.sh"]
-          env: &pgEnv
+      containers:
+        - name: postgres
+          # Postgres 19 with VectorChord 1.5.0, the default of Immich v4
+          # (Immich v4 accepts VectorChord >=0.3 <2). Upgraded from Postgres 14
+          # in Dec 2026; for the next major see docs/immich-postgres.md.
+          # When Immich rebuilds this tag, Renovate proposes the new digest, but
+          # never a new tag (.github/renovate.json5).
+          image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3
+          ports:
+            - containerPort: 5432
+          env:
             - name: "POSTGRES_USER"
               value: "immich"
             - name: "POSTGRES_PASSWORD"
@@ -55,35 +56,22 @@ spec:
               value: "--data-checksums"
             # Postgres 18+ images keep the cluster in a folder named after the
             # major. With the volume still at /var/lib/postgresql/data, that
-            # is data/19; the old cluster moves to data/14.bak.
+            # is data/19 (docs/immich-postgres.md).
             - name: "PGDATA"
               value: "/var/lib/postgresql/data/19"
-          volumeMounts: &pgMounts
+          volumeMounts:
             - name: pgdata
               mountPath: /var/lib/postgresql/data
-          resources: &pgResources
+          # Sized from Prometheus (Dec 2026): ~175 MiB typical, 232 MiB peak,
+          # a few millicores of CPU. The old 3Gi request reserved more than a
+          # third of pi5 for nothing. See docs/resources.md.
+          resources:
             requests:
               memory: "256Mi"
               cpu: "50m"
             limits:
               memory: "1Gi"
               cpu: "800m"
-      containers:
-        - name: postgres
-          # Postgres 19 with VectorChord 1.5.0, the default of Immich v4
-          # (Immich v4 accepts VectorChord >=0.3 <2). Immich recreates the
-          # vchord extension and rebuilds its vector indexes on its next start.
-          # When Immich rebuilds this tag, Renovate proposes the new digest, but
-          # never a new tag (.github/renovate.json5).
-          image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3
-          ports:
-            - containerPort: 5432
-          env: *pgEnv
-          volumeMounts: *pgMounts
-          # Sized from Prometheus (Dec 2026): ~175 MiB typical, 232 MiB peak,
-          # a few millicores of CPU. The old 3Gi request reserved more than a
-          # third of pi5 for nothing. See docs/resources.md.
-          resources: *pgResources
       restartPolicy: Always
   volumeClaimTemplates:
     - metadata:
