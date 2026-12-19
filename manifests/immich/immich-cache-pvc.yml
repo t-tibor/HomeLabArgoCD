@@ -1,0 +1,19 @@
+# /cache of the Immich server: data it can download again (from v4 on;
+# reverse geocoding data will be its first use). Immich asks for fast local
+# storage, so it is a dynamic volume on the SSD (README -> Storage).
+#
+# local-path-ssd only provisions on storage=ssd nodes (pi5), so this volume
+# also keeps the server on pi5, where its library volume already is.
+# reclaimPolicy is Delete: losing the contents only means a new download.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-cache
+  namespace: immich
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path-ssd
+  resources:
+    requests:
+      storage: 2Gi
