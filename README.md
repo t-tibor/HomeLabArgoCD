@@ -24,14 +24,14 @@ app-of-apps  (bootstrap/app-of-apps.yaml, applied by hand, syncs the apps/ folde
    │
    ├── apps/argocd.yml        ──► Argo CD itself: upstream install.yaml from manifests/argocd/
    ├── apps/immich.yml        ──► Helm chart + values from manifests/immich/
-   ├── apps/cloudflared.yml   ──► raw manifests from manifests/cloudflared/
+   ├── apps/cloudflared.yml   ──► Kustomize over manifests/cloudflared/
    └── ...
 ```
 
 - **`app-of-apps`** is the root Argo CD `Application`. It points at the `apps/` folder of this repo and creates one child `Application` per file. It is defined in [bootstrap/app-of-apps.yaml](bootstrap/app-of-apps.yaml), outside `apps/` so it doesn't manage itself, and applied by hand with `kubectl apply -f` (see [Bootstrapping](#bootstrapping-a-new-cluster)); after changing that file, apply it again. Like the child apps it syncs automatically with `prune` and `selfHeal`: adding or removing a file in `apps/` creates or deletes the child `Application` within about three minutes. An empty `apps/` folder is never auto-synced (Argo CD's `allowEmpty` is off), so a broken commit can't delete every Application at once.
 - **`apps/`** holds one Argo CD `Application` per deployed app, all in the `argocd` namespace. Each one points at either:
   - **a Helm chart** from an upstream chart repo, with values taken from this repo through a second `sources` entry (`ref: values`, `$values/manifests/<app>/...`). Examples: [apps/nextcloud.yml](apps/nextcloud.yml), [apps/immich.yml](apps/immich.yml), [apps/Zigbee2Mqtt.yml](apps/Zigbee2Mqtt.yml).
-  - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/cloudflared.yml](apps/cloudflared.yml), [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml).
+  - **raw manifests** in `manifests/<app>/` through a single `source`. Examples: [apps/smart-home.yml](apps/smart-home.yml), [apps/mcp-k8s.yml](apps/mcp-k8s.yml), [apps/cloudflared.yml](apps/cloudflared.yml) (a `kustomization.yaml` in the folder makes Argo CD run Kustomize on it).
 - **`manifests/`** holds Helm values files and raw manifests, one subdirectory per app, referenced by the matching file in `apps/`.
 - **`bootstrap/`** holds `app-of-apps`, which Argo CD doesn't sync; it is applied by hand.
 - **`infra/`** is not read by Argo CD. It sets up the nodes themselves with an Ansible playbook that you run from a laptop, with one role per capability (`base_node`, `ram_logging_node`, `zigbee_bridge`, `ssd_storage_node`, `k3s_node`, ...), listed per node in `site.yml`. See [docs/node-provisioning.md](docs/node-provisioning.md).
@@ -62,7 +62,7 @@ Give a new app a wave if it depends on storage or on another app being ready.
 |---|---|---|---|
 | `argocd` | `argocd` | Kustomize over the upstream `install.yaml` (pinned tag) | Argo CD itself (non-HA), see [Argo CD manages itself](#argo-cd-manages-itself) |
 | `local-path-provisioner` | `local-path-storage` | Kustomize over the upstream manifest (pinned tag) | Dynamic volumes for the default `local-path` StorageClass |
-| `cloudflared` | `cloudflared` | raw manifests | Cloudflare Tunnel for reaching services from outside |
+| `cloudflared` | `cloudflared` | Kustomize (raw manifests + generated ConfigMap) | Cloudflare Tunnel for reaching services from outside. Locally managed: the public hostnames are ingress rules in `manifests/cloudflared/config.yaml`, see [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md) |
 | `smart-home` | `smart-home` | raw manifests | Home Assistant, Mosquitto (MQTT), MQTTX web client, light dashboard |
 | `zigbee2mqtt` | `smart-home` | Helm chart `zigbee2mqtt` | Zigbee ↔ MQTT bridge, pinned to the Pi 4 |
 | `immich` | `immich` | Helm chart `immich` + raw manifests | Photo library (machine learning disabled) with its own Postgres. Login through Cloudflare Access + OIDC, see [docs/immich-auth.md](docs/immich-auth.md) |
@@ -97,7 +97,7 @@ k3s ships its own copy of local-path-provisioner. It is **disabled** on this clu
 
 ## Secrets
 
-Real secret values never go into Git. They live in the gitignored `.local/` folder and are created in the cluster with `kubectl`. Where an app needs a secret, a template with placeholder values sits next to its manifests (e.g. `manifests/openclaw/secret_template.yaml`). For example, `cloudflared` expects a `cloudflared-tunnel-token` secret in its namespace, and `kube-prometheus-stack` a `grafana-admin` secret in `monitoring` (see [docs/monitoring.md](docs/monitoring.md#grafana-admin-secret)).
+Real secret values never go into Git. They live in the gitignored `.local/` folder and are created in the cluster with `kubectl`. Where an app needs a secret, a template with placeholder values sits next to its manifests (e.g. `manifests/openclaw/secret_template.yaml`). For example, `cloudflared` expects a `cloudflared-credentials` secret with the tunnel's credentials file in its namespace (see [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md)), and `kube-prometheus-stack` a `grafana-admin` secret in `monitoring` (see [docs/monitoring.md](docs/monitoring.md#grafana-admin-secret)).
 
 ## Making changes
 
@@ -237,5 +237,6 @@ Longer how-tos and background notes that don't fit in this README go into the [d
 - [docs/resources.md](docs/resources.md): how CPU and memory requests and limits are chosen (from real usage in Prometheus), the queries to re-check them, and the values measured in December 2026.
 - [docs/monitoring.md](docs/monitoring.md): kube-prometheus-stack: what is configured (scrape settings, Prometheus volume on the SSD, Grafana admin secret), why it needs server-side apply in Argo CD, and how it was moved from the hand-made Helm install.
 - [docs/immich-postgres.md](docs/immich-postgres.md): Immich's Postgres: major version upgrades with the `-upgrade` image in an init container, backup, cleanup and rollback.
+- [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md): the Cloudflare Tunnel: how public hostnames are routed (ingress rules in Git, wildcard DNS), how to add one, and the one-time move from the token-based tunnel.
 - [docs/immich-auth.md](docs/immich-auth.md): Immich login: Cloudflare Access as OIDC provider (one Google login for the family on the web), the service token that lets the owner's mobile app through Access, and linking existing users.
 - [docs/oidc-explained.md](docs/oidc-explained.md): OIDC from the basics (OAuth vs OIDC, JWTs, the authorization code flow and why each step exists), walked through on the Immich login request by request.
