@@ -11,7 +11,7 @@ spec:
   # OCI registry; the old HTTP repo (immich-app.github.io/immich-charts) stopped at 0.12.0
   - repoURL: ghcr.io/immich-app/immich-charts
     chart: immich
-    targetRevision: 0.13.4
+    targetRevision: 0.14.0
     helm:
       # Helm 4 (Argo CD v3.6.6 repo-server) refuses the chart: its values
       # schema $refs the bjw-s common library schema by URL, and Helm 4 does
