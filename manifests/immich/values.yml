@@ -56,6 +56,9 @@ server:
     # immich-cache-pvc.yml in this folder, on the local-path-ssd class.
     cache:
       enabled: true
+      # Chart 0.14.0 defaults this volume to type: emptyDir, which would
+      # silently ignore existingClaim below. Keep it explicit.
+      type: persistentVolumeClaim
       existingClaim: immich-cache
       globalMounts:
         - path: /cache
