@@ -28,11 +28,18 @@ Because of the wildcard record every subdomain reaches the tunnel, and a hostnam
 
 ## Current routes
 
-| Hostname | Service | Access app |
+| Hostname | Service | Cloudflare Access app |
 |---|---|---|
-| `immich.tusorihomelab.org` | `immich-server.immich:2283` | yes, see [immich-auth.md](immich-auth.md) |
-| `nextcloud.tusorihomelab.org` | `nextcloud.nextcloud:8080` | |
-| `argocd-webhook.tusorihomelab.org`, path `^/api/webhook$` only | `argocd-server.argocd:80` | no: GitHub can't log in; Argo CD checks the webhook secret. Every other path is `404`, so the Argo CD UI and API stay private |
+| `immich.tusorihomelab.org` | `immich-server.immich:2283` | `immich`, see [immich-auth.md](immich-auth.md) |
+| `nextcloud.tusorihomelab.org` | `nextcloud.nextcloud:8080` | check the dashboard |
+| `monitoring.tusorihomelab.org` | `prometheus-stack-grafana.monitoring:80` (Grafana) | `home-lab` |
+| `argocd.tusorihomelab.org` | `argocd-server.argocd:80` | check the dashboard |
+| `homeassistant.tusorihomelab.org` | `homeassistant.smart-home:8123` | check the dashboard |
+| `zigbee2mqtt.tusorihomelab.org` | `zigbee2mqtt.smart-home:8080` | `Zigbee2Mqtt` |
+| `headlamp.tusorihomelab.org` | `headlamp.kube-system:80` | `Headlamp` |
+| `argocd-webhook.tusorihomelab.org`, path `^/api/webhook$` only | `argocd-server.argocd:80` | none: GitHub can't log in; Argo CD checks the webhook secret. Every other path is `404` |
+
+The `home-lab` Access app covers `monitoring` and two more hostnames; the dashboard shows which. Access apps are tied to hostnames, not to the tunnel, so they keep working through the switch.
 
 ## Adding, changing or removing a hostname
 
@@ -72,8 +79,9 @@ One-time steps, done when this setup was introduced. They cause a short outage (
 6. **Point the existing hostnames at the new tunnel**, one command per hostname that had a route on the old tunnel:
 
    ```bash
-   cloudflared tunnel route dns --overwrite-dns homelab immich.tusorihomelab.org
-   cloudflared tunnel route dns --overwrite-dns homelab nextcloud.tusorihomelab.org
+   for h in immich nextcloud monitoring argocd homeassistant zigbee2mqtt headlamp; do
+     cloudflared tunnel route dns --overwrite-dns homelab $h.tusorihomelab.org
+   done
    ```
 
    Deleting those CNAME records in the DNS dashboard works too: the wildcard then covers them.
@@ -89,7 +97,7 @@ One-time steps, done when this setup was introduced. They cause a short outage (
    curl -si https://argocd-webhook.tusorihomelab.org/
    ```
 
-8. **Clean up**: delete the old tunnel in the dashboard (Networks → Tunnels → old tunnel → Delete) and the old token secret: `kubectl -n cloudflared delete secret cloudflared-tunnel-token`.
+8. **Clean up**: delete the old tunnel in the dashboard (Networks → Tunnels → old tunnel → Delete) and the old token secret: `kubectl -n cloudflared delete secret cloudflared-tunnel-token`. The old tunnel also had routes for `n8n` and `openclaw`, both removed apps; they get no rule in the new tunnel, so delete their DNS records and the `openclaw` Access app (the wildcard then answers them with `404`).
 
 To roll back before step 8, revert the PR (the old Deployment comes back and uses the old token secret) and point the hostnames back at the old tunnel in the DNS dashboard.
 

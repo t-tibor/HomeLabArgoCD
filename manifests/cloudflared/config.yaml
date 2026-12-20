@@ -23,11 +23,29 @@ ingress:
   - hostname: nextcloud.tusorihomelab.org
     service: http://nextcloud.nextcloud.svc.cluster.local:8080
 
+  # Grafana (kube-prometheus-stack, release prometheus-stack).
+  - hostname: monitoring.tusorihomelab.org
+    service: http://prometheus-stack-grafana.monitoring.svc.cluster.local:80
+
+  # Argo CD UI and API (server.insecure: plain HTTP behind the tunnel).
+  - hostname: argocd.tusorihomelab.org
+    service: http://argocd-server.argocd.svc.cluster.local:80
+
+  - hostname: homeassistant.tusorihomelab.org
+    service: http://homeassistant.smart-home.svc.cluster.local:8123
+
+  - hostname: zigbee2mqtt.tusorihomelab.org
+    service: http://zigbee2mqtt.smart-home.svc.cluster.local:8080
+
+  - hostname: headlamp.tusorihomelab.org
+    service: http://headlamp.kube-system.svc.cluster.local:80
+
   # GitHub push webhook for Argo CD, so it syncs right after a merge instead
-  # of polling every three minutes. Only this one path is exposed; the rest
-  # of Argo CD (UI, API) stays private and gets the 404 below. No Cloudflare
-  # Access app on this hostname: GitHub can't log in. Argo CD checks the
-  # webhook's shared secret instead.
+  # of polling every three minutes. Only this one path is exposed on this
+  # hostname; anything else gets the 404 below (the UI is on
+  # argocd.tusorihomelab.org, behind Access). No Cloudflare Access app on
+  # this hostname: GitHub can't log in. Argo CD checks the webhook's shared
+  # secret instead.
   - hostname: argocd-webhook.tusorihomelab.org
     path: ^/api/webhook$
     service: http://argocd-server.argocd.svc.cluster.local:80
