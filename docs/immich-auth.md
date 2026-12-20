@@ -1,10 +1,10 @@
 # Immich login (Cloudflare Access + OIDC)
 
-Immich is reachable from the internet through the Cloudflare Tunnel (`cloudflared` app). Cloudflare Access protects the hostname with a Google email allow list, and Immich uses that same Cloudflare login through OAuth/OIDC. A family member signs in with Google once and lands in Immich directly, without a second Immich username and password.
+Immich is reachable from the internet through the Cloudflare Tunnel (`cloudflared` app, see [cloudflare-tunnel.md](cloudflare-tunnel.md)). Cloudflare Access protects the hostname with a Google email allow list, and Immich uses that same Cloudflare login through OAuth/OIDC. A family member signs in with Google once and lands in Immich directly, without a second Immich username and password.
 
 The mobile app can't complete the Cloudflare Access login page, so it gets through Access with a Cloudflare **service token** sent as request headers. Only the owner's phone has that token: family members use the web app only.
 
-None of this is in Git. The Cloudflare side is configured in the Zero Trust dashboard (the tunnel is token-based, its routes live there too), and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up. For how OIDC works and what each request in this login does, see [oidc-explained.md](oidc-explained.md).
+Apart from the tunnel route (an ingress rule in `manifests/cloudflared/config.yaml`), none of this is in Git. The Cloudflare Access side is configured in the Zero Trust dashboard, and the Immich OAuth settings, including the client secret, are stored in Immich's database. This page is the record of how it is set up. For how OIDC works and what each request in this login does, see [oidc-explained.md](oidc-explained.md).
 
 ## How it fits together
 

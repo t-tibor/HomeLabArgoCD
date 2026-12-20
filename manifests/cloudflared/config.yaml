@@ -1,0 +1,55 @@
+# cloudflared configuration for the locally managed tunnel "homelab".
+# These ingress rules are the tunnel's public hostnames: Cloudflare sends
+# every request for a hostname whose DNS record points at this tunnel here,
+# and cloudflared picks the first rule that matches (hostname, and path if
+# given). The last rule must match everything.
+#
+# DNS: a proxied wildcard CNAME *.tusorihomelab.org → <tunnel-id>.cfargotunnel.com
+# sends every subdomain to this tunnel, so a new hostname only needs a rule
+# here. Cloudflare Access applications (docs/immich-auth.md) are separate and
+# still configured in the Zero Trust dashboard.
+#
+# The tunnel ID is not a secret (it is in the DNS records); the tunnel's
+# credentials are, and come from the cloudflared-credentials Secret.
+tunnel: <tunnel-id>
+credentials-file: /etc/cloudflared/creds/credentials.json
+
+ingress:
+  # Immich, behind Cloudflare Access (docs/immich-auth.md).
+  - hostname: immich.tusorihomelab.org
+    service: http://immich-server.immich.svc.cluster.local:2283
+
+  # Nextcloud (trusted_domains in manifests/nextcloud/values.yaml).
+  - hostname: nextcloud.tusorihomelab.org
+    service: http://nextcloud.nextcloud.svc.cluster.local:8080
+
+  # Grafana (kube-prometheus-stack, release prometheus-stack).
+  - hostname: monitoring.tusorihomelab.org
+    service: http://prometheus-stack-grafana.monitoring.svc.cluster.local:80
+
+  # Argo CD UI and API (server.insecure: plain HTTP behind the tunnel).
+  - hostname: argocd.tusorihomelab.org
+    service: http://argocd-server.argocd.svc.cluster.local:80
+
+  - hostname: homeassistant.tusorihomelab.org
+    service: http://homeassistant.smart-home.svc.cluster.local:8123
+
+  - hostname: zigbee2mqtt.tusorihomelab.org
+    service: http://zigbee2mqtt.smart-home.svc.cluster.local:8080
+
+  - hostname: headlamp.tusorihomelab.org
+    service: http://headlamp.kube-system.svc.cluster.local:80
+
+  # GitHub push webhook for Argo CD, so it syncs right after a merge instead
+  # of polling every three minutes. Only this one path is exposed on this
+  # hostname; anything else gets the 404 below (the UI is on
+  # argocd.tusorihomelab.org, behind Access). No Cloudflare Access app on
+  # this hostname: GitHub can't log in. Argo CD checks the webhook's shared
+  # secret instead.
+  - hostname: argocd-webhook.tusorihomelab.org
+    path: ^/api/webhook$
+    service: http://argocd-server.argocd.svc.cluster.local:80
+
+  # Anything else, including unknown subdomains caught by the wildcard DNS
+  # record.
+  - service: http_status:404
