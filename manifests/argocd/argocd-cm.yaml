@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+data:
+  # Largest webhook payload argocd-server accepts (default 50 MB). The
+  # /api/webhook endpoint is reachable from the internet through the
+  # Cloudflare Tunnel and has no rate limiting, so keep it small; a GitHub
+  # push event for this repo is a few KB. Read at startup: after changing it,
+  # run `kubectl -n argocd rollout restart deploy/argocd-server`.
+  # See docs/argocd-webhook.md.
+  webhook.maxPayloadSizeMB: "1"
