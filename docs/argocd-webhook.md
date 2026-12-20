@@ -4,7 +4,7 @@ Without a webhook, Argo CD polls this repo every three minutes, so a merge to `m
 
 ```
 GitHub (push to t-tibor/HomeLabArgoCD)
-   │  POST https://argocd-webhook.<domain>/api/webhook   (signed with the shared secret)
+   │  POST https://argocd-webhook.tusorihomelab.org/api/webhook   (signed with the shared secret)
    ▼
 Cloudflare Tunnel (cloudflared app)  ── only the path /api/webhook is routed
    ▼
@@ -20,7 +20,7 @@ Polling stays on as a fallback: if a webhook is lost (tunnel down, Argo CD resta
 |---|---|
 | Payload size limit (`webhook.maxPayloadSizeMB: "1"` in `argocd-cm`) | [manifests/argocd/argocd-cm.yaml](../manifests/argocd/argocd-cm.yaml) |
 | Shared secret (`webhook.github.secret` in `argocd-secret`) | cluster only, created with `kubectl` (copy in `.local/`) |
-| Public hostname of the tunnel | Cloudflare Zero Trust dashboard (the tunnel is token-based, its routes live there) |
+| Tunnel route for `/api/webhook` | [manifests/cloudflared/config.yaml](../manifests/cloudflared/config.yaml) |
 | The webhook itself | GitHub repo settings |
 
 The secret goes into `argocd-secret` next to the admin password and server key. The `argocd` Application never touches the data of that Secret (see README → *Argo CD manages itself*), so the key survives syncs and upgrades.
@@ -43,24 +43,16 @@ With a secret set, Argo CD rejects every request to `/api/webhook` that isn't si
 
 ### 2. Route the webhook path through the Cloudflare Tunnel
 
-In the Cloudflare Zero Trust dashboard: **Networks → Tunnels →** the homelab tunnel **→ Configure → Public hostnames → Add a public hostname**:
+The route is in Git: the `argocd-webhook.tusorihomelab.org` rule in [manifests/cloudflared/config.yaml](../manifests/cloudflared/config.yaml) sends only the path `^/api/webhook$` to `http://argocd-server.argocd.svc.cluster.local:80`. Any other path on the hostname gets the tunnel's 404 rule, so the Argo CD UI and API stay unreachable from the internet. The wildcard DNS record covers the hostname; see [cloudflare-tunnel.md](cloudflare-tunnel.md). Nothing to do here once the locally managed tunnel is in place.
 
-| Field | Value |
-|---|---|
-| Subdomain / Domain | `argocd-webhook` / your domain |
-| Path | `^/api/webhook$` |
-| Service | `HTTP`, `argocd-server.argocd.svc.cluster.local:80` |
-
-Only that one path is published. Any other path on the hostname falls through to the tunnel's catch-all rule (404), so the Argo CD UI and API stay unreachable from the internet.
-
-Don't put a Cloudflare Access application in front of this hostname: GitHub can't log in, and the request would end on the Access login page. If an Access application covers the whole domain (`*.<domain>`), add a **Bypass** policy for this hostname. Authentication is the webhook signature.
+There is no Cloudflare Access application on this hostname on purpose: GitHub can't log in, and the request would end on the Access login page. Authentication is the webhook signature.
 
 Check it from outside the home network:
 
 ```bash
-curl -i -X POST https://argocd-webhook.<domain>/api/webhook
+curl -i -X POST https://argocd-webhook.tusorihomelab.org/api/webhook
 # HTTP 400 "Unknown webhook event" from Argo CD means the route works.
-curl -i https://argocd-webhook.<domain>/
+curl -i https://argocd-webhook.tusorihomelab.org/
 # 404 means only the webhook path is published.
 ```
 
@@ -70,7 +62,7 @@ Repo **Settings → Webhooks → Add webhook**:
 
 | Field | Value |
 |---|---|
-| Payload URL | `https://argocd-webhook.<domain>/api/webhook` |
+| Payload URL | `https://argocd-webhook.tusorihomelab.org/api/webhook` |
 | Content type | `application/json` (the default form encoding is not supported) |
 | Secret | the contents of `.local/argocd-webhook-secret` |
 | SSL verification | enabled |
@@ -92,14 +84,14 @@ The server logs at `warn`, so successful refreshes don't show up in the log. Ins
 
 - **Delivery of a push shows 401 `Unauthorized`**: the secret in GitHub and in `argocd-secret` differ. Set both again from `.local/argocd-webhook-secret`.
 - **Delivery shows 403 or an HTML page from Cloudflare**: Cloudflare Access, Bot Fight Mode or a WAF rule is blocking GitHub. Bypass Access for the hostname, or skip the rule for the path `/api/webhook`.
-- **Delivery shows 502/530**: the tunnel can't reach `argocd-server`. Check the service name and port in the public hostname, and that the `cloudflared` pod is Running.
+- **Delivery shows 502/530**: the tunnel can't reach `argocd-server`. Check the rule in `manifests/cloudflared/config.yaml`, and that the `cloudflared` pod is Running.
 - **Delivery shows 400 `payload must be valid JSON under 1 MB`**: either the content type in GitHub is not `application/json`, or the push really was that large. Fix the content type, or raise `webhook.maxPayloadSizeMB` in [manifests/argocd/argocd-cm.yaml](../manifests/argocd/argocd-cm.yaml) and restart argocd-server.
 - **Delivery is 200 but nothing syncs**: check that the push went to `main` (Argo CD only refreshes Applications whose `targetRevision` matches the pushed branch) and look at the app's *Last refresh* time in the UI. Every Application that reads this repo is refreshed on every push to `main`, also for a docs-only change: none of them sets the `argocd.argoproj.io/manifest-generate-paths` annotation. A refresh that finds nothing new is cheap, so that is fine at this size.
 
 ## Rotating or removing it
 
 - **Rotate**: generate a new secret, patch `argocd-secret` as in step 1 (no restart needed for the secret alone, but it doesn't hurt), then paste it into the GitHub webhook. Deliveries fail in between.
-- **Remove**: delete the webhook in GitHub, delete the public hostname in Cloudflare, and `kubectl -n argocd patch secret argocd-secret --type json -p '[{"op":"remove","path":"/data/webhook.github.secret"}]'`. Argo CD goes back to polling.
+- **Remove**: delete the webhook in GitHub, remove its rule from `manifests/cloudflared/config.yaml`, and `kubectl -n argocd patch secret argocd-secret --type json -p '[{"op":"remove","path":"/data/webhook.github.secret"}]'`. Argo CD goes back to polling.
 
 ## References
 
