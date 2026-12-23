@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: homeassistant
-        image: homeassistant/home-assistant:2026.12.2
+        image: homeassistant/home-assistant:2026.12.3
         ports:
           - containerPort: 8123
         env:
