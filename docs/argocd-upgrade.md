@@ -48,7 +48,7 @@ kubectl -n argocd logs deploy/argocd-server | grep serving  # "... serving on po
 
 `tls: false` shows the insecure setting is still in effect. Then open the Argo CD UI the usual way, and look for resources marked *requires pruning* in the `argocd` app.
 
-Warnings in the server log about unconfigured webhook secrets (GHCR, DockerHub) are expected. Webhooks aren't used; Argo CD polls Git.
+Warnings in the server log about unconfigured webhook secrets for other providers (GHCR, DockerHub, GitLab, ...) are expected. Only the GitHub webhook is set up, see [argocd-webhook.md](argocd-webhook.md).
 
 ## If something goes wrong (recovery)
 

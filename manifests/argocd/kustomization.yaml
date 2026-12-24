@@ -17,5 +17,7 @@ patches:
   # Plain HTTP on argocd-server (TLS is terminated in front of it) and
   # warn-level logging for every component.
   - path: argocd-cmd-params-cm.yaml
+  # Size limit for the GitHub webhook payload (docs/argocd-webhook.md).
+  - path: argocd-cm.yaml
   # CPU and memory requests for every component (upstream sets none).
   - path: resources.yaml
